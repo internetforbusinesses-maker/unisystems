@@ -1,0 +1,47 @@
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
+
+spring:
+  application:
+    name: unisystems-retail-pos-api
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/unisystems}
+    username: ${DATABASE_USERNAME:unisystems}
+    password: ${DATABASE_PASSWORD:local-dev-only}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  jackson:
+    default-property-inclusion: non_null
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+unisystems:
+  jwt:
+    issuer: ${UNISYSTEMS_JWT_ISSUER:unisystems-api}
+    secret: ${UNISYSTEMS_JWT_SECRET}
+    lifetime-seconds: ${UNISYSTEMS_JWT_LIFETIME_SECONDS:1800}
+  cors:
+    allowed-origin: ${UNISYSTEMS_FRONTEND_ORIGIN:http://127.0.0.1:5173}
+  bootstrap:
+    tenant-name: ${UNISYSTEMS_BOOTSTRAP_TENANT_NAME:}
+    tenant-slug: ${UNISYSTEMS_BOOTSTRAP_TENANT_SLUG:}
+    branch-name: ${UNISYSTEMS_BOOTSTRAP_BRANCH_NAME:}
+    branch-timezone: ${UNISYSTEMS_BOOTSTRAP_BRANCH_TIMEZONE:}
+    branch-currency: ${UNISYSTEMS_BOOTSTRAP_BRANCH_CURRENCY:}
+    admin-name: ${UNISYSTEMS_BOOTSTRAP_ADMIN_NAME:}
+    admin-email: ${UNISYSTEMS_BOOTSTRAP_ADMIN_EMAIL:}
+    admin-password: ${UNISYSTEMS_BOOTSTRAP_ADMIN_PASSWORD:}

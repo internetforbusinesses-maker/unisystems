@@ -1,0 +1,50 @@
+@startuml
+title Release, Backup, and Recovery - Operational Sequence
+autonumber
+
+actor Developer
+participant "Source Repository" as Repo
+participant "CI Pipeline" as CI
+participant "Artifact Registry" as Registry
+participant "Staging Environment" as Staging
+actor "Release Approver" as Approver
+participant "Production Environment" as Prod
+database "Production Database" as DB
+participant "Backup Service" as Backup
+participant "Monitoring" as Monitor
+actor "Operations Owner" as Ops
+
+Developer -> Repo : Commit reviewed change
+Repo -> CI : Trigger build
+CI -> CI : Compile, unit/integration tests,\nstatic and dependency checks
+alt checks fail
+  CI --> Developer : Report failure; do not promote
+else checks pass
+  CI -> Registry : Publish versioned artifact
+  CI -> Staging : Deploy candidate and migration
+  Staging --> CI : Smoke/acceptance result
+  alt staging rejected
+    CI --> Developer : Fix and resubmit
+  else staging accepted
+    Approver -> CI : Approve production release
+    CI -> Prod : Deploy approved artifact
+    Prod -> DB : Apply reviewed migration
+    Prod -> Monitor : Emit health and release signals
+    Monitor --> Ops : Alert on unhealthy service
+    Ops -> Prod : Triage, mitigate, rollback/forward fix
+  end
+end
+
+== Backup and recovery ==
+DB -> Backup : Scheduled encrypted backup
+Backup --> Monitor : Backup status
+Monitor --> Ops : Alert if failed or overdue
+Ops -> Backup : Restore test to isolated environment
+Backup --> Ops : Restore result / evidence
+
+note over Approver,Prod
+Release gates, change windows, migration recovery,
+RPO/RTO and restore cadence must be approved
+before production launch.
+end note
+@enduml

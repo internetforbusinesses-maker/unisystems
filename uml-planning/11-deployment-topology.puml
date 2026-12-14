@@ -1,0 +1,47 @@
+@startuml
+title UniSystems - Logical Deployment Topology
+left to right direction
+skinparam componentStyle rectangle
+
+node "Cashier / Manager Device" as Device {
+  artifact "Supported Browser" as Browser
+  artifact "React web client" as Client
+  component "Scanner / Scale / Printer\nthrough supported device interface" as Peripherals
+}
+
+cloud "Internet / TLS" as Network
+
+node "Managed Cloud Environment\n(region to be selected)" as Cloud {
+  node "Web/API runtime" as AppRuntime {
+    artifact "Static React assets" as Frontend
+    artifact "Java Spring Boot\nmodular application" as Backend
+  }
+  database "Managed PostgreSQL" as DB
+  node "Managed backup storage" as Backup
+  node "Monitoring / logs" as Observability
+  node "Secret manager" as Secrets
+}
+
+cloud "Identity provider\n(optional)" as Identity
+cloud "Payment provider\n(optional)" as Payment
+cloud "Email/SMS provider\n(optional)" as Messaging
+
+Browser --> Client
+Peripherals --> Browser : supported input/output
+Client --> Network
+Network --> Frontend : HTTPS
+Frontend --> Backend : HTTPS API
+Backend --> DB : private connection
+DB --> Backup : encrypted backups
+Backend --> Observability : metrics/logs/traces
+Backend --> Secrets : runtime secrets
+Backend ..> Identity : OIDC, if selected
+Backend ..> Payment : provider API, if selected
+Backend ..> Messaging : notifications, if selected
+
+note bottom of Cloud
+Logical deployment only. Choose provider, region, network,
+availability zones, scaling, and isolation after requirements
+for data residency, cost, RPO/RTO, and service availability.
+end note
+@enduml

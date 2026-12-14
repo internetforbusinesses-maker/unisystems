@@ -1,0 +1,41 @@
+@startuml
+title UniSystems - System Context
+left to right direction
+skinparam packageStyle rectangle
+
+actor "Cashier" as Cashier
+actor "Store Manager" as Manager
+actor "Business Owner /\nAdministrator" as Owner
+actor "SaaS Operations\nAdministrator" as Operator
+cloud "Payment Provider\n(optional integration)" as PSP
+cloud "Identity Provider\n(optional OIDC)" as IdP
+cloud "Email/SMS Provider\n(optional)" as Notify
+
+rectangle "UniSystems SaaS Retail Platform" as POS {
+  component "Browser POS and\nManagement UI" as UI
+  component "Retail Management\nApplication" as App
+}
+
+database "UniSystems\nTenant Data" as DB
+node "Retail Hardware" as Hardware {
+  component "Barcode scanner /\nscale / receipt printer" as Devices
+}
+
+Cashier --> UI : checkout, returns,\nshift actions
+Manager --> UI : products, stock,\ndeliveries, reports
+Owner --> UI : business setup,\nusers, reports, plan
+Operator --> App : service and\nsubscription administration
+UI --> App : secure web API
+App --> DB : tenant-scoped\ntransactions
+App ..> PSP : payment request/status\n(if configured)
+App ..> IdP : authentication\n(if configured)
+App ..> Notify : invitations and\nnotifications (if configured)
+Devices --> UI : scan/weight input
+UI --> Devices : receipt output
+
+note bottom of POS
+Each retailer's data is tenant-scoped.
+External providers and hardware protocols
+must be selected and validated before build.
+end note
+@enduml

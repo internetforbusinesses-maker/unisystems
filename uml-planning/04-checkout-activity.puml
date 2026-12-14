@@ -1,0 +1,55 @@
+@startuml
+title Checkout - Activity Flow
+
+|Cashier|
+start
+:Sign in and select branch/register;
+:Open shift if one is not active;
+:Scan barcode or search product;
+
+|POS UI|
+:Display product, unit, price and basket;
+if (Product found and active?) then (yes)
+  |Cashier|
+  :Enter quantity or weight;
+  |POS UI|
+  :Validate unit and calculate line total;
+  if (Basket ready?) then (yes)
+    |Cashier|
+    :Review basket and choose tender;
+    |POS Backend|
+    :Authenticate user and verify tenant,\nbranch and permissions;
+    :Validate sale and calculate totals;
+    if (External authorization required?) then (yes)
+      :Request payment authorization;
+      if (Authorized?) then (yes)
+        :Record sale, tender and stock\nmovement in one transaction;
+      else (no)
+        |POS UI|
+        :Show declined/pending result;\nDo not report sale as complete;
+        stop
+      endif
+    else (no)
+      :Record sale, tender and stock\nmovement in one transaction;
+    endif
+    if (Transaction committed?) then (yes)
+      |POS UI|
+      :Show confirmed sale and receipt option;
+      |Cashier|
+      :Give or print receipt;
+      stop
+    else (no)
+      |POS UI|
+      :Show failure and safe retry guidance;
+      stop
+    endif
+  else (no)
+    |POS UI|
+    :Show validation issue;\nAllow correction;
+    stop
+  endif
+else (no)
+  :Show not-found/inactive message;
+  stop
+endif
+@enduml

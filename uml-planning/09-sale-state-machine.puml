@@ -1,0 +1,34 @@
+@startuml
+title Sale Lifecycle - Proposed State Machine
+
+[*] --> Draft : cashier starts basket
+Draft --> Validating : submit checkout
+Validating --> Draft : validation error / correct basket
+Validating --> AwaitingPayment : external authorization required
+Validating --> Completed : no external authorization / transaction committed
+AwaitingPayment --> Completed : authorized and sale committed
+AwaitingPayment --> PaymentDeclined : declined
+AwaitingPayment --> PaymentPending : provider result unresolved
+PaymentPending --> Completed : confirmed and sale committed
+PaymentPending --> PaymentDeclined : confirmed failure
+PaymentPending --> Cancelled : safely cancelled / reconciled
+PaymentDeclined --> Draft : cashier changes tender or basket
+Draft --> Cancelled : cashier abandons basket
+Completed --> PartiallyRefunded : partial refund committed
+Completed --> Refunded : full refund committed
+PartiallyRefunded --> PartiallyRefunded : additional partial refund
+PartiallyRefunded --> Refunded : remaining balance refunded
+Completed --> Voided : authorised void under policy
+
+note right of Completed
+Completed is reached only after
+the durable sale transaction commits.
+Refund/void actions create linked
+history; they do not erase the sale.
+end note
+
+note bottom
+Payment provider timeouts and compensation rules require provider-specific design.
+Do not treat an unknown payment result as a completed sale.
+end note
+@enduml

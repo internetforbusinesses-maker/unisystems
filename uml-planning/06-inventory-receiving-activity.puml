@@ -1,0 +1,39 @@
+@startuml
+title Inventory Receiving and Stock Adjustment - Activity Flow
+
+|Store Manager|
+start
+:Choose branch and operation;
+if (Operation?) then (Receive delivery)
+  :Select supplier and enter delivery reference;
+  :Enter product, received quantity,\nunit and purchase cost;
+  :Optionally record batch/best-before date;
+else (Count / waste / correction)
+  :Select product, quantity, unit,\nand reason;
+endif
+
+|POS UI|
+:Validate required fields and unit conversion;
+if (Input valid?) then (yes)
+  :Show proposed stock movement\nand resulting quantity;
+  |Store Manager|
+  :Review and submit;
+  |POS Backend|
+  :Verify user, tenant, branch and permission;
+  :Revalidate current stock and unit rules;
+  if (Authorized and valid?) then (yes)
+    :Save source document and stock\nmovement in a transaction;
+    :Write audit event;
+    |POS UI|
+    :Show posted result and reference;
+    stop
+  else (no)
+    |POS UI|
+    :Show rejection; preserve no partial change;
+    stop
+  endif
+else (no)
+  :Show validation errors for correction;
+  stop
+endif
+@enduml

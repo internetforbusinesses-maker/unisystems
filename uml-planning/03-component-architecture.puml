@@ -1,0 +1,68 @@
+@startuml
+title UniSystems - Logical Component Architecture
+left to right direction
+skinparam componentStyle rectangle
+
+package "Client" {
+  [React POS and Admin UI] as Web
+  [Browser device adapter\n(scanner / scale / printer)] as DeviceAdapter
+}
+
+package "Application boundary - Java / Spring Boot modular monolith" {
+  [API and request validation] as API
+  [Identity, roles and tenant context] as Auth
+  [Business and branch module] as Business
+  [Product, unit and pricing module] as Catalog
+  [Sales, tender and refund module] as Sales
+  [Inventory and receiving module] as Inventory
+  [Register shift module] as Register
+  [Reporting module] as Reports
+  [Subscription administration module] as Subscription
+  [Audit and notification module] as Audit
+  interface "PaymentGateway" as PaymentPort
+  interface "IdentityProvider" as IdentityPort
+}
+
+database "PostgreSQL\ntransactional data" as DB
+cloud "Payment provider" as PSP
+cloud "OIDC identity provider\n(optional)" as OIDC
+cloud "Email/SMS provider\n(optional)" as Messaging
+
+Web --> API : HTTPS / JSON
+Web --> DeviceAdapter
+DeviceAdapter --> Web
+API --> Auth
+API --> Business
+API --> Catalog
+API --> Sales
+API --> Inventory
+API --> Register
+API --> Reports
+API --> Subscription
+API --> Audit
+Auth --> DB
+Business --> DB
+Catalog --> DB
+Sales --> DB
+Inventory --> DB
+Register --> DB
+Reports --> DB
+Subscription --> DB
+Audit --> DB
+Sales ..> PaymentPort
+PaymentPort --> PSP
+Auth ..> IdentityPort
+IdentityPort --> OIDC
+Audit ..> Messaging
+
+note bottom of Sales
+Sale completion and stock movements
+must share a consistent transaction
+boundary in the database.
+end note
+note bottom of DB
+One logical database is proposed initially.
+Tenant and branch filters are enforced
+server-side for every business query.
+end note
+@enduml

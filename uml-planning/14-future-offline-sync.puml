@@ -1,0 +1,50 @@
+@startuml
+title Optional Future Offline Sale Synchronization
+autonumber
+
+actor Cashier
+participant "React POS" as UI
+database "Device IndexedDB\n(local queue)" as Local
+participant "Sync Worker" as Sync
+participant "Sales API" as API
+participant "Tenant / Access\nPolicy" as Policy
+participant "Sales Service" as Sales
+database "PostgreSQL" as DB
+
+note over UI,DB
+Future design only. Offline checkout is not assumed in the MVP.
+Offline card authorization is not implied. Tender policy,
+device security, conflict handling and business approval are prerequisites.
+end note
+
+Cashier -> UI : Complete sale while disconnected
+UI -> Local : Save operation with unique operation ID
+Local --> UI : Durable local result
+UI --> Cashier : Show queued/offline status,\nnot server-synced status
+
+... connectivity restored ...
+
+Sync -> Local : Read pending operations
+loop each queued operation
+  Sync -> API : Submit sale + operation ID
+  API -> Policy : Validate authenticated tenant,\nbranch and register
+  Policy --> API : Allowed / rejected
+  API -> Sales : Process idempotently
+  Sales -> DB : Check operation ID and commit\nsale/stock transaction once
+  DB --> Sales : Existing result or committed result
+  Sales --> API : Result and sync status
+  API --> Sync : Accepted / conflict / rejected
+  alt accepted or already processed
+    Sync -> Local : Mark synced; retain server sale ID
+  else conflict or rejected
+    Sync -> Local : Mark needs review; preserve details
+    Sync --> UI : Surface manager action
+  end
+end
+
+note bottom
+Define expiration of cached data, local device protection,
+inventory oversell policy, queued tender types, conflict recovery,
+and user-visible reconciliation before implementing this capability.
+end note
+@enduml

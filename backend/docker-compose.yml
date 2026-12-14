@@ -1,0 +1,19 @@
+services:
+  database:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: unisystems
+      POSTGRES_USER: unisystems
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-local-dev-only}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - unisystems-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U unisystems -d unisystems"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  unisystems-postgres:

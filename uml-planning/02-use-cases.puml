@@ -1,0 +1,60 @@
+@startuml
+title UniSystems - Main Use Cases
+left to right direction
+skinparam packageStyle rectangle
+
+actor Cashier
+actor "Store Manager" as Manager
+actor "Owner / Administrator" as Owner
+actor "SaaS Operator" as Operator
+actor "Payment Provider" as PSP
+
+rectangle "UniSystems Retail Platform" {
+  usecase "Sign in and select\nbusiness/branch" as UC1
+  usecase "Open / close\nregister shift" as UC2
+  usecase "Search / scan\nproduct" as UC3
+  usecase "Complete sale" as UC4
+  usecase "Record tender" as UC5
+  usecase "Issue receipt" as UC6
+  usecase "Void or refund\nsale" as UC7
+  usecase "Manage products,\nunits and prices" as UC8
+  usecase "Receive supplier\ndelivery" as UC9
+  usecase "Count stock and\nrecord waste" as UC10
+  usecase "Review sales,\nstock and waste reports" as UC11
+  usecase "Manage staff,\nroles and branches" as UC12
+  usecase "Manage SaaS plan\nand subscription" as UC13
+  usecase "Administer service\nand tenant status" as UC14
+}
+
+Cashier --> UC1
+Cashier --> UC2
+Cashier --> UC3
+Cashier --> UC4
+Cashier --> UC7
+Manager --> UC1
+Manager --> UC2
+Manager --> UC7
+Manager --> UC8
+Manager --> UC9
+Manager --> UC10
+Manager --> UC11
+Owner --> UC1
+Owner --> UC8
+Owner --> UC11
+Owner --> UC12
+Owner --> UC13
+Operator --> UC14
+PSP --> UC5
+
+UC4 ..> UC3 : <<include>>
+UC4 ..> UC5 : <<include>>
+UC4 ..> UC6 : <<include>>
+note right of UC7
+Permissioned; reversal is linked
+to original transaction and audited.
+end note
+note bottom of UC13
+Subscription billing is distinct from
+retail checkout tender processing.
+end note
+@enduml

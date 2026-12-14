@@ -1,0 +1,172 @@
+@startuml
+title UniSystems - Domain Object Model
+skinparam classAttributeIconSize 0
+
+class Tenant {
+  +tenantId: UUID
+  +name: String
+  +status: TenantStatus
+}
+
+class Branch {
+  +branchId: UUID
+  +name: String
+  +timezone: String
+  +status: BranchStatus
+}
+
+class User {
+  +userId: UUID
+  +email: String
+  +status: UserStatus
+}
+
+class Membership {
+  +tenantId: UUID
+  +userId: UUID
+  +role: Role
+}
+
+class Product {
+  +productId: UUID
+  +sku: String
+  +name: String
+  +stockUnit: Unit
+  +sellingUnit: Unit
+  +active: Boolean
+}
+
+class Price {
+  +priceId: UUID
+  +amount: Decimal
+  +currency: String
+  +effectiveFrom: DateTime
+  +effectiveTo: DateTime
+}
+
+class Sale {
+  +saleId: UUID
+  +tenantId: UUID
+  +branchId: UUID
+  +status: SaleStatus
+  +currency: String
+  +total: Decimal
+  +createdAt: DateTime
+  +idempotencyKey: String
+}
+
+class SaleLine {
+  +saleLineId: UUID
+  +quantity: Decimal
+  +unit: Unit
+  +unitPriceSnapshot: Decimal
+  +taxSnapshot: Decimal
+  +lineTotal: Decimal
+}
+
+class Tender {
+  +tenderId: UUID
+  +type: TenderType
+  +amount: Decimal
+  +providerReference: String
+  +status: TenderStatus
+}
+
+class Refund {
+  +refundId: UUID
+  +originalSaleId: UUID
+  +amount: Decimal
+  +reason: String
+  +createdAt: DateTime
+}
+
+class StockMovement {
+  +movementId: UUID
+  +movementType: MovementType
+  +quantityDelta: Decimal
+  +unit: Unit
+  +sourceReference: String
+  +reason: String
+  +createdAt: DateTime
+}
+
+class Supplier {
+  +supplierId: UUID
+  +name: String
+  +status: SupplierStatus
+}
+
+class Delivery {
+  +deliveryId: UUID
+  +reference: String
+  +receivedAt: DateTime
+}
+
+class DeliveryLine {
+  +deliveryLineId: UUID
+  +quantityReceived: Decimal
+  +unitCost: Decimal
+  +unit: Unit
+}
+
+class RegisterShift {
+  +shiftId: UUID
+  +status: ShiftStatus
+  +openingAmount: Decimal
+  +closingAmount: Decimal
+  +openedAt: DateTime
+  +closedAt: DateTime
+}
+
+class AuditEvent {
+  +auditEventId: UUID
+  +actorUserId: UUID
+  +action: String
+  +entityType: String
+  +entityId: UUID
+  +occurredAt: DateTime
+}
+
+class Subscription {
+  +subscriptionId: UUID
+  +planCode: String
+  +status: SubscriptionStatus
+}
+
+Tenant "1" *-- "1..*" Branch
+Tenant "1" *-- "0..*" Membership
+User "1" -- "0..*" Membership
+Tenant "1" *-- "0..*" Product
+Product "1" *-- "0..*" Price
+Tenant "1" -- "0..*" Sale
+Branch "1" -- "0..*" Sale
+RegisterShift "1" -- "0..*" Sale
+Sale "1" *-- "1..*" SaleLine
+Sale "1" *-- "1..*" Tender
+Sale "1" -- "0..*" Refund
+Product "1" -- "0..*" SaleLine
+Product "1" -- "0..*" StockMovement
+Branch "1" -- "0..*" StockMovement
+Tenant "1" -- "0..*" StockMovement
+Supplier "1" -- "0..*" Delivery
+Delivery "1" *-- "1..*" DeliveryLine
+Product "1" -- "0..*" DeliveryLine
+Branch "1" -- "0..*" Delivery
+Tenant "1" -- "0..*" Delivery
+Tenant "1" -- "0..*" RegisterShift
+Branch "1" -- "0..*" RegisterShift
+User "1" -- "0..*" RegisterShift : opened/closed by
+Tenant "1" -- "0..*" AuditEvent
+Tenant "1" -- "0..1" Subscription
+
+note right of StockMovement
+Ledger-style quantity delta in the
+product's stock unit. Posted movements
+are not silently edited or deleted.
+end note
+note bottom of SaleLine
+Store quantity, unit, price, tax, and
+calculated amounts as transaction
+snapshots for historical reporting.
+end note
+@enduml

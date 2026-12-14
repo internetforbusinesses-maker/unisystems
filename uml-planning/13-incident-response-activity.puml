@@ -1,0 +1,37 @@
+@startuml
+title Production Incident - Response Activity
+
+|Monitoring / User|
+start
+:Alert or support report received;
+
+|Operations Owner|
+:Acknowledge and create incident record;
+:Classify impact and severity;
+:Notify business/project contacts as required;
+:Identify affected service, tenants,\nbranches and time range;
+
+if (Data integrity or security concern?) then (yes)
+  :Contain access or affected function;
+  :Preserve relevant logs and evidence;
+  :Escalate to security/privacy owner;
+else (no)
+  :Continue service triage;
+endif
+
+:Restore service or apply mitigation;
+:Verify health and critical transaction paths;
+if (Data correction/recovery required?) then (yes)
+  :Follow approved recovery procedure;
+  :Reconcile affected sales and stock movements;
+else (no)
+  :Confirm normal operation;
+endif
+:Communicate resolution and user action;
+:Record root cause and customer impact;
+:Create corrective actions with owners/dates;
+
+|Project / Product Owner|
+:Review incident and prioritise prevention;
+stop
+@enduml

@@ -1,0 +1,73 @@
+@startuml
+title Checkout - Request and Transaction Sequence
+autonumber
+
+actor Cashier
+participant "React POS UI" as UI
+participant "API" as API
+participant "Tenant / Access\nPolicy" as Policy
+participant "Sales Service" as Sales
+participant "Payment Gateway\nAdapter" as Gateway
+participant "Payment Provider" as PSP
+database "PostgreSQL" as DB
+participant "Receipt Service" as Receipt
+
+Cashier -> UI : Submit basket, tender,\nidempotency key
+UI -> API : POST /sales
+API -> Policy : Authenticate and authorize\nuser, tenant, branch, register
+Policy --> API : Allowed / denied
+alt denied
+  API --> UI : 403 / safe error
+  UI --> Cashier : Show access error
+else allowed
+  API -> Sales : validateAndComplete(command)
+  Sales -> DB : Find prior result by tenant + idempotency key
+  DB --> Sales : Existing result / none
+  alt duplicate retry
+    Sales --> API : Return original sale result
+  else new sale
+    Sales -> Sales : Validate products, units,\nprices, tax and permissions
+    alt validation fails
+      Sales --> API : Validation error
+    else payment authorization required
+      Sales -> Gateway : authorize(amount, currency, reference)
+      Gateway -> PSP : Provider-specific authorization
+      PSP --> Gateway : approved / declined / pending
+      Gateway --> Sales : Normalized payment result
+      alt declined or unresolved
+        Sales --> API : No completed sale; payment status
+      else approved
+        group Atomic database transaction
+          Sales -> DB : Insert Sale and SaleLines\nwith price/tax snapshots
+          Sales -> DB : Insert Tender reference/status
+          Sales -> DB : Insert StockMovements
+          Sales -> DB : Commit
+        end
+        DB --> Sales : Committed sale ID
+        Sales -> Receipt : Build receipt from committed sale
+        Receipt --> Sales : Receipt data/reference
+        Sales --> API : Completed sale result
+      end
+    else no external authorization required
+      group Atomic database transaction
+        Sales -> DB : Insert Sale, SaleLines and Tender
+        Sales -> DB : Insert StockMovements
+        Sales -> DB : Commit
+      end
+      DB --> Sales : Committed sale ID
+      Sales -> Receipt : Build receipt from committed sale
+      Receipt --> Sales : Receipt data/reference
+      Sales --> API : Completed sale result
+    end
+  end
+  API --> UI : Result and sale ID
+  UI --> Cashier : Confirm only committed sale
+end
+
+note over Sales,DB
+Exact payment sequencing, compensation,
+and stock availability policy depend on
+the selected provider and business rules.
+Never store card security data.
+end note
+@enduml

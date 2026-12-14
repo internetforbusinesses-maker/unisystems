@@ -1,0 +1,23 @@
+@startuml
+title Register Shift Lifecycle - Proposed State Machine
+
+[*] --> Closed
+Closed --> Opening : cashier starts shift
+Opening --> Open : opening amount recorded
+Opening --> Closed : opening cancelled
+Open --> Closing : cashier requests close
+Closing --> ReconciliationRequired : tender variance / review needed
+Closing --> Closed : counts accepted and close recorded
+ReconciliationRequired --> Closed : manager approves variance
+ReconciliationRequired --> Open : manager returns shift for correction
+
+note right of Open
+Sales are associated with the active
+tenant, branch, register and shift.
+end note
+
+note bottom of ReconciliationRequired
+Variance thresholds and approval permissions
+must be agreed with the business.
+end note
+@enduml

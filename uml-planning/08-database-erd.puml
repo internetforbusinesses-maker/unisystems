@@ -1,0 +1,229 @@
+@startuml
+title UniSystems - Proposed Relational ERD
+hide circle
+skinparam linetype ortho
+
+entity "tenant" as tenant {
+  * tenant_id : UUID <<PK>>
+  --
+  name : VARCHAR
+  status : VARCHAR
+  created_at : TIMESTAMP
+}
+
+entity "branch" as branch {
+  * branch_id : UUID <<PK>>
+  --
+  * tenant_id : UUID <<FK>>
+  name : VARCHAR
+  timezone : VARCHAR
+  status : VARCHAR
+}
+
+entity "app_user" as app_user {
+  * user_id : UUID <<PK>>
+  --
+  email : VARCHAR
+  identity_subject : VARCHAR
+  status : VARCHAR
+}
+
+entity "membership" as membership {
+  * tenant_id : UUID <<PK, FK>>
+  * user_id : UUID <<PK, FK>>
+  --
+  role_code : VARCHAR
+  status : VARCHAR
+}
+
+entity "product" as product {
+  * product_id : UUID <<PK>>
+  --
+  * tenant_id : UUID <<FK>>
+  sku : VARCHAR
+  name : VARCHAR
+  stock_unit_code : VARCHAR
+  selling_unit_code : VARCHAR
+  active : BOOLEAN
+}
+
+entity "product_price" as product_price {
+  * price_id : UUID <<PK>>
+  --
+  * tenant_id : UUID <<FK>>
+  * product_id : UUID <<FK>>
+  amount : NUMERIC
+  currency : CHAR(3)
+  effective_from : TIMESTAMP
+  effective_to : TIMESTAMP
+}
+
+entity "sale" as sale {
+  * sale_id : UUID <<PK>>
+  --
+  * tenant_id : UUID <<FK>>
+  * branch_id : UUID <<FK>>
+  shift_id : UUID <<FK>>
+  idempotency_key : VARCHAR
+  status : VARCHAR
+  currency : CHAR(3)
+  total_amount : NUMERIC
+  created_at : TIMESTAMP
+}
+
+entity "sale_line" as sale_line {
+  * sale_line_id : UUID <<PK>>
+  --
+  * tenant_id : UUID <<FK>>
+  * sale_id : UUID <<FK>>
+  * product_id : UUID <<FK>>
+  quantity : NUMERIC
+  unit_code : VARCHAR
+  unit_price_snapshot : NUMERIC
+  tax_snapshot : NUMERIC
+  line_total : NUMERIC
+}
+
+entity "tender" as tender {
+  * tender_id : UUID <<PK>>
+  --
+  * tenant_id : UUID <<FK>>
+  * sale_id : UUID <<FK>>
+  tender_type : VARCHAR
+  amount : NUMERIC
+  provider_reference : VARCHAR
+  status : VARCHAR
+}
+
+entity "refund" as refund {
+  * refund_id : UUID <<PK>>
+  --
+  * tenant_id : UUID <<FK>>
+  * original_sale_id : UUID <<FK>>
+  amount : NUMERIC
+  reason : VARCHAR
+  created_at : TIMESTAMP
+}
+
+entity "stock_movement" as stock_movement {
+  * movement_id : UUID <<PK>>
+  --
+  * tenant_id : UUID <<FK>>
+  * branch_id : UUID <<FK>>
+  * product_id : UUID <<FK>>
+  source_sale_id : UUID <<FK, nullable>>
+  movement_type : VARCHAR
+  quantity_delta : NUMERIC
+  unit_code : VARCHAR
+  source_reference : VARCHAR
+  reason : VARCHAR
+  created_at : TIMESTAMP
+}
+
+entity "supplier" as supplier {
+  * supplier_id : UUID <<PK>>
+  --
+  * tenant_id : UUID <<FK>>
+  name : VARCHAR
+  status : VARCHAR
+}
+
+entity "delivery" as delivery {
+  * delivery_id : UUID <<PK>>
+  --
+  * tenant_id : UUID <<FK>>
+  * branch_id : UUID <<FK>>
+  * supplier_id : UUID <<FK>>
+  reference : VARCHAR
+  received_at : TIMESTAMP
+}
+
+entity "delivery_line" as delivery_line {
+  * delivery_line_id : UUID <<PK>>
+  --
+  * tenant_id : UUID <<FK>>
+  * delivery_id : UUID <<FK>>
+  * product_id : UUID <<FK>>
+  quantity_received : NUMERIC
+  unit_code : VARCHAR
+  unit_cost : NUMERIC
+  batch_code : VARCHAR
+  best_before : DATE
+}
+
+entity "register_shift" as register_shift {
+  * shift_id : UUID <<PK>>
+  --
+  * tenant_id : UUID <<FK>>
+  * branch_id : UUID <<FK>>
+  opened_by_user_id : UUID <<FK>>
+  closed_by_user_id : UUID <<FK, nullable>>
+  status : VARCHAR
+  opening_amount : NUMERIC
+  closing_amount : NUMERIC
+  opened_at : TIMESTAMP
+  closed_at : TIMESTAMP
+}
+
+entity "audit_event" as audit_event {
+  * audit_event_id : UUID <<PK>>
+  --
+  * tenant_id : UUID <<FK>>
+  actor_user_id : UUID <<FK, nullable>>
+  action : VARCHAR
+  entity_type : VARCHAR
+  entity_id : UUID
+  occurred_at : TIMESTAMP
+}
+
+entity "subscription" as subscription {
+  * subscription_id : UUID <<PK>>
+  --
+  * tenant_id : UUID <<FK, unique>>
+  plan_code : VARCHAR
+  status : VARCHAR
+  provider_reference : VARCHAR
+}
+
+tenant ||--|{ branch
+tenant ||--o{ membership
+app_user ||--o{ membership
+tenant ||--o{ product
+product ||--o{ product_price
+tenant ||--o{ sale
+branch ||--o{ sale
+register_shift ||--o{ sale
+sale ||--|{ sale_line
+sale ||--|{ tender
+sale ||--o{ refund
+product ||--o{ sale_line
+product ||--o{ stock_movement
+branch ||--o{ stock_movement
+sale ||--o{ stock_movement
+tenant ||--o{ stock_movement
+tenant ||--o{ supplier
+supplier ||--o{ delivery
+branch ||--o{ delivery
+delivery ||--|{ delivery_line
+product ||--o{ delivery_line
+tenant ||--o{ delivery
+tenant ||--o{ register_shift
+branch ||--o{ register_shift
+tenant ||--o{ audit_event
+tenant ||--o| subscription
+
+note bottom of sale
+Recommended unique constraint:
+(tenant_id, idempotency_key)
+end note
+note bottom of stock_movement
+Use append-only movement records.
+On-hand is derived or maintained with
+a reconciled transactional balance.
+end note
+note bottom of tenant
+Logical draft only. Add composite foreign keys or equivalent safeguards so tenant_id
+on related rows must match. Confirm indexes, retention, monetary precision, tax snapshots,
+and whether a stock_balance table is needed after workload analysis.
+end note
+@enduml
