@@ -11,7 +11,7 @@ Priorities: **M** = Must for MVP; **M\*** = becomes Must if the pilot customer c
 |---|---|---|---|
 | MVP-01 | M | Staff sign-in and sign-out | Unauthenticated users cannot use protected functions; session expiry and sign-out are handled clearly. |
 | MVP-02 | M | Role and branch permissions | Cashier, manager, and administrator permissions are enforced by the API, not only hidden in the UI. |
-| MVP-03 | M | Business, branch, and register setup | Admin can configure the pilot business, branch, register, timezone, currency, receipt details, and approved tax settings. |
+| MVP-03 | M | Business, branch, and register setup | An authorized owner/administrator can complete business profile, branch, and register settings in a guided Settings section; configure timezone, currency, receipt details, and only approved tax settings; see required setup status and validation errors. The UI is a section/workflow, not a required new top-level navigation item. |
 | MVP-04 | M | Tenant scoping | Every business-owned request is scoped to the authenticated tenant; negative cross-tenant access tests pass. |
 
 ## Epic B — Product catalogue and produce units
@@ -64,7 +64,7 @@ Priorities: **M** = Must for MVP; **M\*** = becomes Must if the pilot customer c
 
 | ID | Priority | Feature | Acceptance criteria |
 |---|---|---|---|
-| MVP-31 | M | Pilot catalogue and opening-stock load | Authorized staff can load or enter the approved catalogue and opening stock; validation errors are reviewable, totals are reconciled, and opening balances are attributable before live sales. |
+| MVP-31 | M | Guided catalogue and opening-stock readiness | The Settings setup checklist guides authorized staff to review/load the approved catalogue, validate opening-stock entries, reconcile quantities, and record accountable sign-off. Validation errors are reviewable, setup status is clear, and required items must be complete before the first live shift. |
 | MVP-32 | M | Insufficient-stock handling | The server applies the approved stock-availability policy at sale completion; blocked sales or authorized overrides are clear to staff and leave an auditable result without inconsistent stock. |
 
 ## Deferred backlog (not MVP commitments)
@@ -77,7 +77,7 @@ Priorities: **M** = Must for MVP; **M\*** = becomes Must if the pilot customer c
 
 ## Dependencies and sequencing
 
-MVP-04 tenant scoping must be in place before business APIs/reports are released. MVP-07 unit definitions and MVP-08 price/tax rules must precede reliable checkout. MVP-31 catalogue/opening-stock setup must be reconciled before the first live shift. MVP-32 stock-availability policy must be agreed and tested before MVP-14 sale completion. MVP-14 transaction integrity and MVP-15 idempotency precede pilot sales. MVP-19/20/21 movement types precede stock/waste reports. MVP-13 depends on provider and terminal selection. MVP-24 depends on expiry/batch requirements and store process.
+MVP-04 tenant scoping must be in place before business APIs/reports are released. MVP-03 business/branch/register configuration and MVP-31 catalogue/opening-stock setup must be validated before the first live shift. MVP-07 unit definitions and MVP-08 price/tax rules must precede reliable checkout. MVP-32 stock-availability policy must be agreed and tested before MVP-14 sale completion. MVP-14 transaction integrity and MVP-15 idempotency precede pilot sales. MVP-19/20/21 movement types precede stock/waste reports. MVP-13 depends on provider and terminal selection. MVP-24 depends on expiry/batch requirements and store process.
 
 ## Definition of done for a backlog item
 

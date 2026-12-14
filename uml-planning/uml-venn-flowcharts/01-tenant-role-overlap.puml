@@ -1,0 +1,55 @@
+@startuml
+title UniSystems - Proposed Tenant Role Permission Overlap
+left to right direction
+skinparam packageStyle rectangle
+
+actor "Owner" as Owner
+actor "Tenant Admin" as TenantAdmin
+actor "Manager" as Manager
+actor "Cashier" as Cashier
+
+rectangle "One retailer tenant (all actions require server-side scope checks)" as TenantBoundary {
+  usecase "Create sale on\nassigned register" as Sale
+  usecase "Open / operate / close\nassigned shift" as Shift
+  usecase "Receive, count, and\nrecord stock loss" as Stock
+  usecase "Manage products and\napproved prices" as Catalog
+  usecase "Read reports for\npermitted branch scope" as Reports
+  usecase "Invite staff and assign\napproved non-owner roles" as Staff
+  usecase "Configure tenant and\nbranch settings" as Settings
+  usecase "Transfer ownership or\nrequest tenant closure" as OwnerOnly
+  usecase "Create a return/refund\nwhen explicitly permitted" as Refund
+}
+
+Cashier --> Sale
+Cashier --> Shift
+
+Manager --> Sale : only if register assigned
+Manager --> Shift
+Manager --> Stock
+Manager --> Catalog
+Manager --> Reports
+Manager --> Refund : explicit permission / policy
+
+TenantAdmin --> Stock
+TenantAdmin --> Catalog
+TenantAdmin --> Reports
+TenantAdmin --> Staff
+TenantAdmin --> Settings : approved operational settings
+
+Owner --> Sale : only if register assigned
+Owner --> Shift : only if register assigned
+Owner --> Stock
+Owner --> Catalog
+Owner --> Reports
+Owner --> Staff
+Owner --> Settings
+Owner --> OwnerOnly
+Owner --> Refund : explicit permission / policy
+
+note bottom of TenantBoundary
+This shared-use-case view is not a grant by itself and does not imply role inheritance.
+Each action also checks active membership, tenant, branch/register, resource state,
+and any required approval. Cashiers have no refund or stock-adjustment permission by default.
+Tenant Admin cannot grant Owner authority. Owner authority never grants platform authority.
+end note
+@enduml

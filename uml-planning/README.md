@@ -28,6 +28,11 @@ The diagrams describe one coherent logical design: a React web application, Java
 | `12-release-backup-operations.puml` | Sequence | Release pipeline and backup/restore responsibilities. |
 | `13-incident-response-activity.puml` | Activity | Detecting, triaging, resolving, and reviewing an incident. |
 | `14-future-offline-sync.puml` | Sequence | Optional future offline queue; not assumed for MVP. |
+| [`uml-venn-flowcharts/01-tenant-role-overlap.puml`](uml-venn-flowcharts/01-tenant-role-overlap.puml) | Role/use-case overlap | Proposed permissions for Owner, Tenant Admin, Manager, and Cashier; not an implementation grant. |
+| [`uml-venn-flowcharts/02-access-domain-objects.puml`](uml-venn-flowcharts/02-access-domain-objects.puml) | Class/domain objects | Tenant and platform memberships, scoped role grants, support access, and audit objects. |
+| [`uml-venn-flowcharts/03-platform-role-boundary.puml`](uml-venn-flowcharts/03-platform-role-boundary.puml) | Use case | Separate platform lifecycle, billing, support, and tenant-data boundaries. |
+| [`uml-venn-flowcharts/04-authorization-request-flow.puml`](uml-venn-flowcharts/04-authorization-request-flow.puml) | Activity | Server-side authentication, scope resolution, authorization, denial, and audit flow. |
+| [`uml-venn-flowcharts/05-secure-network-topology.puml`](uml-venn-flowcharts/05-secure-network-topology.puml) | Deployment | Vendor-neutral network zones and allowed application/data paths. |
 | `model-notes.md` | Model documentation | Assumptions, data rules, security, operations, and decisions. |
 
 ## Viewing the diagrams
@@ -42,6 +47,7 @@ The `.puml` files are plain-text PlantUML sources. Open them in a PlantUML-compa
 - Cardinalities are logical and must be confirmed during database design.
 - Payment authorization, offline checkout, hardware protocols, and SaaS billing integrations depend on provider and business decisions.
 - Diagrams show a proposed modular monolith, not a requirement to deploy every module as a separate service.
+- The role and platform-access diagrams under `uml-venn-flowcharts/` refine the broad use-case view. Their role assignments are proposals; current implementation status and open policy decisions are documented in `../platform-administration/`.
 
 ## Review checklist
 

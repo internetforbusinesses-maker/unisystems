@@ -1,0 +1,68 @@
+@startuml
+title UniSystems - Logical Secure Network Topology (Vendor-Neutral)
+left to right direction
+skinparam componentStyle rectangle
+
+node "Retailer device\n(untrusted client)" as RetailDevice {
+  artifact "Supported browser\nRetail UI" as RetailUI
+}
+
+node "Managed platform operator\ndevice" as OpsDevice {
+  artifact "Platform Admin UI" as AdminUI
+}
+
+cloud "Public Internet\nTLS" as Internet
+
+node "Public edge zone" as Edge {
+  component "HTTPS entry / reverse proxy\nrate limits and request filtering" as Gateway
+}
+
+node "Private application network" as AppZone {
+  artifact "Retail web assets" as RetailAssets
+  artifact "Separate platform-admin\nweb surface" as AdminAssets
+  node "Java / Spring modular application" as App {
+    component "Tenant API\nmembership + branch policy" as TenantAPI
+    component "Platform API\nseparate authority namespace" as PlatformAPI
+    component "Support access policy\nexplicit grant check" as SupportPolicy
+  }
+}
+
+node "Private data and operations zone" as DataZone {
+  database "PostgreSQL\nnot publicly reachable" as DB
+  database "Encrypted backup target\nseparate access policy" as Backup
+  component "Audit and monitoring\nrestricted access" as Observability
+  component "Secret manager\nworkload identity access" as Secrets
+}
+
+cloud "Identity provider\n(if selected)" as IdP
+cloud "Payment provider\n(if selected)" as PSP
+cloud "Notification provider\n(if selected)" as Notify
+
+RetailDevice --> Internet : HTTPS
+OpsDevice --> Internet : HTTPS + strong auth
+Internet --> Gateway : permitted public requests
+Gateway --> RetailAssets : retailer UI
+Gateway --> AdminAssets : operator UI
+Gateway --> TenantAPI : authenticated tenant API
+Gateway --> PlatformAPI : separately authorized platform API
+TenantAPI --> DB : private, tenant-constrained
+PlatformAPI --> DB : private lifecycle data only
+SupportPolicy --> TenantAPI : active grant required
+DB --> Backup : encrypted, monitored backups
+App --> Observability : security events / metrics
+App --> Secrets : runtime secrets only
+App ..> IdP : OIDC/TLS if selected
+App ..> PSP : outbound TLS if selected
+App ..> Notify : outbound TLS if selected
+
+note bottom of AppZone
+Separate UIs and routes reduce accidental exposure but are not the security boundary.
+Authorization is enforced by server-side policies and tenant/branch-constrained data access.
+Platform and support identities never receive direct database access.
+end note
+
+note bottom of DataZone
+Provider, region, network products, high availability, RPO/RTO,
+and retention are not selected; validate before production.
+end note
+@enduml

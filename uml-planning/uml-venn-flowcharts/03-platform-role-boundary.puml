@@ -1,0 +1,59 @@
+@startuml
+title UniSystems - Platform Roles and Tenant-Data Boundary
+left to right direction
+skinparam packageStyle rectangle
+
+actor "Platform Owner" as PlatformOwner
+actor "Platform Administrator" as PlatformAdmin
+actor "Billing Operations" as BillingOps
+actor "Support Agent" as Support
+actor "Security / Incident\nApprover" as Security
+actor "Tenant Owner" as TenantOwner
+
+rectangle "UniSystems Platform Administration" as PlatformBoundary {
+  usecase "Provision / suspend / reactivate\ntenant lifecycle" as Lifecycle
+  usecase "Manage platform configuration\nand operator grants" as PlatformConfig
+  usecase "Manage subscription metadata\n(if billing is approved)" as Billing
+  usecase "View support case and\nlimited diagnostics" as Case
+  usecase "Request scoped support grant\nfor one tenant and case" as RequestGrant
+  usecase "Approve / deny temporary\ntenant-data access" as Approve
+  usecase "Use tenant data through\napplication with active grant" as DataAccess
+  usecase "Review privileged and\nsupport-access audit" as Audit
+}
+
+rectangle "Retailer Tenant Application Boundary" as TenantBoundary {
+  usecase "Manage own staff, branches,\nproducts, stock, and reports" as TenantOps
+  usecase "Approve support access request" as TenantApproval
+}
+
+PlatformAdmin --> Lifecycle
+PlatformAdmin --> PlatformConfig
+PlatformOwner --> PlatformConfig
+PlatformOwner --> Lifecycle
+BillingOps --> Billing
+Support --> Case
+Support --> RequestGrant
+Security --> Approve
+Security --> Audit
+PlatformOwner --> Audit
+TenantOwner --> TenantOps
+TenantOwner --> TenantApproval
+
+RequestGrant ..> Approve : requires case and approval
+TenantApproval ..> Approve : tenant consent
+Approve ..> DataAccess : issue narrow expiring grant
+Support --> DataAccess : only with active grant
+
+note bottom of PlatformBoundary
+Platform lifecycle and billing permissions do not grant retail record access.
+Support and platform operators have zero tenant-data access by default.
+Access is denied unless the named user has an active, approved, scoped grant.
+No direct support-to-database path and no silent impersonation.
+end note
+
+note right of Billing
+Subscription billing is distinct from
+retail sale/tender processing and remains
+deferred until the plan model is approved.
+end note
+@enduml

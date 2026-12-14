@@ -9,11 +9,16 @@ UniSystems serves multiple retail businesses (tenants), their branches, register
 
 External identity, payment, notification, and hardware systems are optional integrations until selected and tested. The POS remains responsible for retail records and business authorization; a payment provider remains responsible for its payment authorization and sensitive card data.
 
+Tenant roles and UniSystems platform roles are separate authority domains. The proposed Owner, Tenant Admin, Manager, Cashier, platform operations, and support model is documented in `../platform-administration/`. Those roles and support workflows are target design, not proof of implementation.
+
 ## 2. Proposed domain objects
 
 - **Tenant:** subscribing retailer and root scope for its records.
 - **Branch / Register:** store and point of checkout within a tenant.
 - **User / Membership:** identity and tenant role; branch access may need a separate assignment model.
+- **TenantRoleAssignment / BranchGrant:** proposed explicit permission and branch/register scope linked to a tenant membership; see `uml-venn-flowcharts/02-access-domain-objects.puml`.
+- **PlatformMembership / PlatformRoleAssignment:** separate service-operations authority; never implied by a tenant role.
+- **SupportAccessGrant:** absent by default; if approved, binds named support access to one tenant, case, permission subset, approval, and expiry.
 - **Product / Unit / Price:** catalogue and explicit selling/stock unit rules; price and tax facts used on a completed sale are snapshotted.
 - **Sale / SaleLine / Tender:** immutable completed transaction facts and tender outcomes.
 - **Refund / Void:** linked reversals, with permission, actor, reason, and audit history.
@@ -25,6 +30,10 @@ External identity, payment, notification, and hardware systems are optional inte
 - **Subscription:** SaaS plan and status, separated from retail tender processing.
 
 These are logical concepts, not final database tables. Analysts and the data specialist should confirm attributes, relationships, lifecycle, retention, and reporting semantics.
+
+### Business and pre-opening setup
+
+Implement Business & Store Setup as a guided workflow/section within Settings rather than requiring a new top-level page. It should configure the tenant's business profile, branches and registers, then expose only approved timezone, currency, receipt and tax settings. It should guide catalogue validation and opening-stock loading/reconciliation using the existing product and stock records rather than maintaining duplicate values. Show validation errors and completion state, capture accountable sign-off, and prevent the first live shift only while required pilot setup items are incomplete. Owner/Tenant Admin setup permissions and manager opening-stock tasks remain subject to the approved role policy.
 
 ## 3. Data and transaction rules
 
@@ -48,6 +57,8 @@ Stock valuation, cost-of-goods-sold calculation, returns disposition, negative-s
 Resolve tenant membership from the authenticated identity. Do not trust a tenant ID in a browser request as proof of access. Apply authorization in the application/service layer and constrain database reads and writes to the authenticated tenant and permitted branch. Consider composite tenant-aware foreign keys and database row-level controls where appropriate, but these do not replace application authorization.
 
 Test direct identifiers, search, report filters, exports, refunds, background jobs, and SaaS administration for cross-tenant access. Define support access and audit it. Keep secrets out of source control and logs; do not store payment card security data.
+
+Platform lifecycle permissions do not grant access to tenant business records. Support access is default-deny and, if approved, must use an audited, tenant-bound, expiring application grant. See `uml-venn-flowcharts/03-platform-role-boundary.puml`, `uml-venn-flowcharts/04-authorization-request-flow.puml`, and `../platform-administration/`.
 
 ## 6. Operations and service lifecycle
 

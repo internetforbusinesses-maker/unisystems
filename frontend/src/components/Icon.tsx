@@ -73,15 +73,14 @@ export function Icon({ name, size = 20, ...props }: IconProps) {
     ),
     returns: (
       <>
-        <path d="M9 10 5 6l4-4" />
-        <path d="M5 6h8a6 6 0 0 1 0 12h-2" />
-        <path d="M15 14 19 18l-4 4" />
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h11a5 5 0 0 1 0 10h-1" />
       </>
     ),
     reports: (
       <>
-        <path d="M5 20V11M10 20V4M15 20v-7M20 20H3" />
-        <path d="m4 8 5-4 5 5 6-5" />
+        <path d="M3 3v18h18" />
+        <path d="M8 17v-3M13 17V6M18 17v-7" />
       </>
     ),
     settings: (

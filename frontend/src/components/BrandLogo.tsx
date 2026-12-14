@@ -1,4 +1,4 @@
-import wordmark from "./Group 1.svg";
+import wordmark from "./Primary Logo/Primary logo · export.svg";
 
 type BrandLogoProps = {
   compact?: boolean;

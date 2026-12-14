@@ -1,0 +1,110 @@
+@startuml
+title UniSystems - Proposed Access and Governance Domain Objects
+skinparam classAttributeIconSize 0
+
+class UserAccount {
+  +userId: UUID
+  +status: AccountStatus
+}
+
+class Tenant {
+  +tenantId: UUID
+  +status: TenantStatus
+}
+
+class Branch {
+  +branchId: UUID
+  +status: BranchStatus
+}
+
+class TenantMembership {
+  +membershipId: UUID
+  +status: MembershipStatus
+}
+
+class TenantRoleAssignment {
+  +role: TenantRole
+  +grantedAt: DateTime
+  +grantedBy: UUID
+}
+
+class BranchGrant {
+  +branchId: UUID
+  +registerId: UUID?
+}
+
+class PermissionDefinition {
+  +permissionKey: String
+  +description: String
+}
+
+class PlatformMembership {
+  +status: MembershipStatus
+}
+
+class PlatformRoleAssignment {
+  +role: PlatformRole
+  +grantedAt: DateTime
+  +grantedBy: UUID
+}
+
+class SupportAccessGrant {
+  +grantId: UUID
+  +tenantId: UUID
+  +caseReference: String
+  +purpose: String
+  +permissions: Set
+  +expiresAt: DateTime
+  +revokedAt: DateTime?
+}
+
+class Approval {
+  +approvalId: UUID
+  +approverUserId: UUID
+  +decision: ApprovalDecision
+  +decidedAt: DateTime
+}
+
+class AuditEvent {
+  +eventId: UUID
+  +actorUserId: UUID
+  +tenantId: UUID?
+  +action: String
+  +result: String
+  +occurredAt: DateTime
+}
+
+UserAccount "1" -- "0..*" TenantMembership
+Tenant "1" -- "0..*" TenantMembership
+TenantMembership "1" *-- "1..*" TenantRoleAssignment
+TenantMembership "1" -- "0..*" BranchGrant
+Branch "1" -- "0..*" BranchGrant
+TenantRoleAssignment ..> PermissionDefinition : resolves via\nserver policy
+
+UserAccount "1" -- "0..1" PlatformMembership
+PlatformMembership "1" *-- "1..*" PlatformRoleAssignment
+PlatformRoleAssignment ..> PermissionDefinition : separate\nplatform policy
+
+SupportAccessGrant "0..*" --> "1" Tenant : one tenant only
+SupportAccessGrant "0..*" --> "1" UserAccount : named support actor
+SupportAccessGrant "1" *-- "1..*" Approval
+SupportAccessGrant ..> PermissionDefinition : narrow temporary subset
+
+Tenant "1" -- "0..*" Branch
+AuditEvent ..> UserAccount : actor
+AuditEvent ..> Tenant : target, when relevant
+SupportAccessGrant ..> AuditEvent : all use/revocation logged
+
+note right of TenantMembership
+Membership is the tenant boundary.
+An account can have independent
+memberships in multiple tenants.
+end note
+
+note bottom of PlatformMembership
+Platform assignments never create a tenant membership.
+Tenant roles never create platform authority.
+SupportAccessGrant is absent unless explicitly approved,
+tenant-bound, time-limited, and revocable.
+end note
+@enduml

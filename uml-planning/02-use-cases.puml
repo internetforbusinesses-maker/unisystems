@@ -5,8 +5,10 @@ skinparam packageStyle rectangle
 
 actor Cashier
 actor "Store Manager" as Manager
-actor "Owner / Administrator" as Owner
-actor "SaaS Operator" as Operator
+actor "Tenant Administrator" as TenantAdmin
+actor "Tenant Owner" as Owner
+actor "Platform Administrator" as PlatformAdmin
+actor "Support Agent" as Support
 actor "Payment Provider" as PSP
 
 rectangle "UniSystems Retail Platform" {
@@ -22,15 +24,18 @@ rectangle "UniSystems Retail Platform" {
   usecase "Count stock and\nrecord waste" as UC10
   usecase "Review sales,\nstock and waste reports" as UC11
   usecase "Manage staff,\nroles and branches" as UC12
-  usecase "Manage SaaS plan\nand subscription" as UC13
-  usecase "Administer service\nand tenant status" as UC14
+  usecase "Manage SaaS plan\nand subscription (deferred)" as UC13
+  usecase "Administer platform\nand tenant lifecycle" as UC14
+  usecase "Request temporary,\nscoped support access" as UC15
+  usecase "Approve temporary\nsupport access" as UC16
+  usecase "Configure business,\nbranch and register" as UC17
+  usecase "Validate catalogue and\nreconcile opening stock" as UC18
 }
 
 Cashier --> UC1
 Cashier --> UC2
 Cashier --> UC3
 Cashier --> UC4
-Cashier --> UC7
 Manager --> UC1
 Manager --> UC2
 Manager --> UC7
@@ -38,12 +43,25 @@ Manager --> UC8
 Manager --> UC9
 Manager --> UC10
 Manager --> UC11
+TenantAdmin --> UC1
+TenantAdmin --> UC8
+TenantAdmin --> UC9
+TenantAdmin --> UC10
+TenantAdmin --> UC11
+TenantAdmin --> UC12
+TenantAdmin --> UC17
+TenantAdmin --> UC18
 Owner --> UC1
 Owner --> UC8
 Owner --> UC11
 Owner --> UC12
 Owner --> UC13
-Operator --> UC14
+Owner --> UC16
+Owner --> UC17
+Owner --> UC18
+Manager --> UC18
+PlatformAdmin --> UC14
+Support --> UC15
 PSP --> UC5
 
 UC4 ..> UC3 : <<include>>
@@ -56,5 +74,20 @@ end note
 note bottom of UC13
 Subscription billing is distinct from
 retail checkout tender processing.
+end note
+note right of UC15
+No tenant-data access by default.
+Any exception requires an approved,
+tenant-bound, expiring grant and audit.
+end note
+note bottom of UC14
+Platform authority is separate from all
+tenant roles. Lifecycle access does not
+grant access to retail records.
+end note
+note right of UC18
+Pre-opening setup is a guided Settings workflow,
+not necessarily a new top-level page. Required
+catalogue and opening-stock checks precede first shift.
 end note
 @enduml

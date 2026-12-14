@@ -47,8 +47,12 @@ Use likelihood and impact ratings of Low/Medium/High after stakeholders assess t
 | D-10 | Schedule and budget | Assign team and capacity; estimate after discovery and requirements approval. | Sponsor / PM | Pending |
 | D-11 | Insufficient-stock sale policy | Proposed default: block sales exceeding available stock; allow an audited manager override only if the pilot owner approves it. | Product owner | Pending |
 | D-12 | Refunds, reversals, and discounts | Define full/partial refund behavior, tender reversal, restocking, reasons/permissions, and whether discounts or price overrides are needed. Proposed default: no manual discount/override without explicit approval. | Product owner | Pending |
-| D-13 | Pilot data setup | Approve catalogue/opening-stock load method, validation, reconciliation, and sign-off owner before live sales. | Product owner / manager | Pending |
+| D-13 | Pilot data setup | Approve the Settings-guided catalogue/opening-stock checklist, load method, validation, reconciliation, and sign-off owner before the first live shift. | Product owner / manager | Pending |
 | D-14 | Pilot success targets | Observe the baseline, then approve measurable targets for checkout, stock accuracy, waste, shift close, and user task success. | Sponsor / product owner | Pending |
+| D-15 | Tenant role semantics and owner governance | Approve distinct Owner, Tenant Admin, Manager, and Cashier permissions; decide multiple-owner policy, ownership transfer/recovery, delegation limits, and last-owner protection. Reconcile existing `ADMIN` accounts before migration; tenant roles never imply platform authority. | Sponsor / product owner / security lead | Pending |
+| D-16 | Platform role and support-data access | Approve platform role separation and default-deny support access. Decide approval authorities, emergency/break-glass conditions, tenant notification, access review, and audit retention before any support-data access is built. | Sponsor / security lead / operations lead | Pending |
+| D-17 | Authentication and privileged-session policy | Select identity-provider/local-login scope, MFA requirements, session duration/revocation behavior, recovery, invitation, and privileged account controls. Use an established identity standard; do not invent credential cryptography. | Product owner / security lead | Pending |
+| D-18 | Network topology and service objectives | Select hosting/network architecture only after region, data residency, expected load, availability, support, RPO/RTO, and operational ownership are agreed. Keep database and secrets private; do not infer a provider from the logical UML. | Sponsor / IS lead / operations lead | Pending |
 
 ## 4. Decision recording
 

@@ -18,10 +18,11 @@
 
 ### Identity and business setup
 
-- **FR-01:** An authorised administrator can create and configure a business and its branches.
+- **FR-01:** An authorised administrator can create and configure a business, its branches, and registers.
 - **FR-02:** An administrator can invite, disable, and assign staff roles.
 - **FR-03:** The system enforces role permissions on the server for every protected operation.
 - **FR-04:** Business settings include timezone, currency, receipt details, and configurable tax categories, subject to jurisdictional validation.
+- **FR-04a:** A role-gated Business & Store Setup workflow in Settings guides authorised staff through the required business, branch, register, approved receipt/tax/currency, catalogue, and opening-stock steps. It reports validation errors and readiness, supports attributable opening-stock reconciliation/sign-off, and blocks the first live shift only while required pilot setup items remain incomplete.
 
 ### Product catalogue
 

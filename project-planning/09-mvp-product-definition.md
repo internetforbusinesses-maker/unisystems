@@ -28,14 +28,14 @@ The MVP should prove reliable business outcomes, not maximize feature count.
 
 - **Cashier:** signs in, opens a shift, scans/searches products, records quantities and agreed weight precision for products sold by weight, records supported tender, completes sale, issues receipt, and closes or hands over a shift.
 - **Manager:** maintains products/prices, receives deliveries, records counts and waste, authorises selected corrections, and reviews branch reports.
-- **Owner/administrator:** configures the pilot business and branch, grants staff roles, and reviews sales, stock, loss, and product performance.
+- **Owner/administrator:** completes business, branch, and register setup in Settings; approves required business settings, grants staff roles, and reviews sales, stock, loss, and product performance.
 
 **Target result:** The first pilot customer can conduct the agreed store transactions and reconcile the resulting sales and stock history without using a separate spreadsheet as the system of record for those MVP workflows.
 
 ## 4. In scope
 
 1. Secure sign-in and cashier/manager/administrator permissions.
-2. Pilot business and branch setup; tenant-scoped data model.
+2. Pilot business, branch, and register setup through a guided Settings workflow; tenant-scoped data model.
 3. Product catalogue with SKU/barcode, name, category, active status, price, optional cost, tax category, stock unit, selling unit, explicit conversions, and an optional branch reorder level.
 4. Product scan/search and basket checkout. Scans resolve an exact active barcode or SKU; typed search requires selecting a result. Quantity and weight entry use agreed precision for products sold by weight.
 5. Cash tender; one approved electronic payment flow only if the provider and hardware are selected and tested. Never treat manually typed card details as payment authorization.
@@ -45,7 +45,7 @@ The MVP should prove reliable business outcomes, not maximize feature count.
 9. Delivery receiving, stock count adjustment, waste/spoilage, and low-stock view.
 10. Basic sales, refunds, stock movement, waste, and product-performance reports.
 11. Automated tests, staging deployment, backups, restore test, staff training, and pilot support.
-12. Pilot data setup: load and validate the product catalogue and opening stock, reconcile opening quantities, and configure the pilot registers before live sales.
+12. Pre-opening setup checklist: guide authorized staff through business/branch/register configuration, approved receipt/tax/currency settings, catalogue validation, opening-stock loading and reconciliation, and sign-off before the first live shift.
 
 ## 5. Explicitly deferred
 
@@ -64,7 +64,7 @@ No calendar duration is committed because team capacity, integrations, and busin
 |---|---|---|
 | 0. Validate | Observe store work; confirm product units, tax, receipts, devices, tenders, and current stock process. | Prevents building incorrect checkout and stock rules. Business owner signs off MVP decisions. |
 | 1. Foundation | React app, Java/Spring Boot API, PostgreSQL, migrations, sign-in, tenant/branch authorization, CI and staging. | Establishes security and delivery foundations before storing business transactions. |
-| 2. Catalogue and register | Product setup, units/prices, register shift open/close, scanner/search UI. | Creates valid products and operational context for sales. |
+| 2. Catalogue and register | Product setup, units/prices, Settings-based business/branch/register setup, pre-opening checklist, register shift open/close, scanner/search UI. | Creates valid products and operational context for sales; confirms required setup before the first live shift. |
 | 3. Checkout | Basket, totals, approved tender flow, sale transaction, stock decrement, receipt, void/refund rules. | Delivers the primary customer-facing business workflow. |
 | 4. Stock control | Delivery receipt, counts, adjustments, waste, low-stock view, audit trail. | Explains stock changes that sales alone cannot account for. |
 | 5. Reports and pilot | Sales, stock, waste, product reports; pilot data setup, training, acceptance, and support. | Confirms whether the MVP solves the business problem in real store use. |
@@ -94,7 +94,7 @@ Before the pilot, record a baseline and agree target values for:
 
 Targets must be agreed with the pilot owner after baseline observation; do not treat unapproved numeric targets as commitments.
 
-**Go-live minimum:** the product owner accepts all Must requirements; tenant-isolation and transaction-integrity tests pass; supported hardware/tender workflow is verified; no unresolved critical/high data-integrity or security defect remains; backup restoration has been demonstrated; store staff are trained; and support ownership is named.
+**Go-live minimum:** the product owner accepts all Must requirements; required Settings setup and the catalogue/opening-stock checklist are validated and signed off; tenant-isolation and transaction-integrity tests pass; supported hardware/tender workflow is verified; no unresolved critical/high data-integrity or security defect remains; backup restoration has been demonstrated; store staff are trained; and support ownership is named.
 
 ## 9. Decisions blocking a final MVP baseline
 

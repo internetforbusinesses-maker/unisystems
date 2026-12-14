@@ -1,0 +1,50 @@
+@startuml
+title UniSystems - Server-Side Authorization Request Flow
+
+start
+:Receive request at public API boundary;
+if (Protected route?) then (yes)
+  :Validate signed session/token\n(signature, issuer, audience, expiry);
+  if (Valid session?) then (yes)
+    :Resolve stable user subject;
+    :Check account is active;
+    if (Platform route?) then (yes)
+      :Load current platform membership\nand platform permissions;
+      if (Platform permission allows action?) then (yes)
+        :Constrain operation to platform lifecycle\nor approved platform resource;
+        :Write required platform audit event;
+        :Return minimum authorized response;
+        stop
+      else (no)
+        :Deny and record security-relevant denial;
+        stop
+      endif
+    else (tenant route)
+      :Resolve selected tenant from current\nactive membership for this user;
+      if (Membership active and tenant enabled?) then (yes)
+        :Resolve branch/register and resource;
+        :Verify resource belongs to tenant\nand branch grant permits access;
+        :Load current tenant permissions;
+        if (Policy permits action and state?) then (yes)
+          :Execute tenant-constrained service operation;
+          :Write required business/security audit event;
+          :Return minimum authorized response;
+          stop
+        else (no)
+          :Deny without revealing other-tenant data;
+          stop
+        endif
+      else (no)
+        :Deny and record security-relevant denial;
+        stop
+      endif
+    endif
+  else (no)
+    :Reject unauthenticated request;
+    stop
+  endif
+else (public allowlist)
+  :Apply minimal public endpoint policy;
+  stop
+endif
+@enduml

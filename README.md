@@ -57,3 +57,7 @@ The project owner reports configuring Cloudflare Pages for this frontend. A depl
 ## Backend foundation
 
 The Java/Spring Boot API and local setup/test commands are documented in [backend/README.md](backend/README.md). Review the [MVP definition](project-planning/09-mvp-product-definition.md), [feature backlog](project-planning/10-mvp-feature-backlog.md), and [progress report](progress/2026-12-14-mvp-status.md) for scope, remaining gaps, and release gates.
+
+## Administration and security design
+
+The proposed tenant role/permission model, role workflows, platform administration, default-deny support access, server-side authorization, and vendor-neutral network topology are documented in [Platform Administration](platform-administration/README.md). Editable role, access-object, authorization-flow, and network diagrams are indexed in [UML Role and Access Diagrams](uml-planning/uml-venn-flowcharts/README.md). These are target-design proposals; the current local API roles and known gaps remain as described in [backend/README.md](backend/README.md).
