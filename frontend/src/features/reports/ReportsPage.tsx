@@ -198,6 +198,7 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
     sold: number;
     ordered: number;
     received: number;
+    returned: number;
     waste: number;
     adjustment: number;
     events: number;
@@ -212,12 +213,14 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
       sold: 0,
       ordered: 0,
       received: 0,
+      returned: 0,
       waste: 0,
       adjustment: 0,
       events: 0,
     };
     if (movement.kind === "sale") totals.sold += movement.quantity;
     if (movement.kind === "receipt") totals.received += movement.quantity;
+    if (movement.kind === "return") totals.returned += movement.quantity;
     if (movement.kind === "waste") totals.waste += movement.quantity;
     if (movement.kind === "count") totals.adjustment += movement.newStock - movement.previousStock;
     totals.events += 1;
@@ -234,6 +237,7 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
         sold: 0,
         ordered: 0,
         received: 0,
+        returned: 0,
         waste: 0,
         adjustment: 0,
         events: 0,
@@ -624,6 +628,7 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
                     <th scope="col">Sold</th>
                     <th scope="col">Ordered</th>
                     <th scope="col">Received</th>
+                    <th scope="col">Returned</th>
                     <th scope="col">Waste</th>
                     <th scope="col">Count adjustment</th>
                     <th scope="col">Movement events</th>
@@ -642,6 +647,7 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
                       <td>{formatQuantity(totals.sold)}</td>
                       <td>{formatQuantity(totals.ordered)}</td>
                       <td>{formatQuantity(totals.received)}</td>
+                      <td>{formatQuantity(totals.returned)}</td>
                       <td>{formatQuantity(totals.waste)}</td>
                       <td>{totals.adjustment > 0 ? "+" : ""}{formatQuantity(totals.adjustment)}</td>
                       <td>{totals.events}</td>
@@ -653,7 +659,7 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
           ) : (
             <div className="overview-empty overview-empty--compact">
               <strong>No stock movement in this period</strong>
-              <p>Sales, receipts, waste, and counts will be included when recorded.</p>
+              <p>Sales, receipts, returns, waste, and counts will be included when recorded.</p>
             </div>
           )}
           <p className="reports-caveat">Order quantities reflect orders created in this period; received quantities reflect stock receipt movements in the period.</p>

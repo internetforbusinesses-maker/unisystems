@@ -6,6 +6,7 @@ type IconName =
   | "products"
   | "inventory"
   | "sales"
+  | "returns"
   | "reports"
   | "settings"
   | "search"
@@ -68,6 +69,13 @@ export function Icon({ name, size = 20, ...props }: IconProps) {
       <>
         <path d="M4 19.5h16M6.5 16v-5M12 16V6M17.5 16V9" />
         <path d="m5.5 7 5-3 5.2 2.8 3.8-2.3" />
+      </>
+    ),
+    returns: (
+      <>
+        <path d="M9 10 5 6l4-4" />
+        <path d="M5 6h8a6 6 0 0 1 0 12h-2" />
+        <path d="M15 14 19 18l-4 4" />
       </>
     ),
     reports: (

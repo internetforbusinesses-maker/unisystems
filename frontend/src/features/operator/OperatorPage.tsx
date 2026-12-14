@@ -76,6 +76,8 @@ export function OperatorPage({
       date: movement.createdAt,
       title: movement.kind === "receipt"
         ? "Stock received"
+        : movement.kind === "return"
+          ? "Returned stock restocked"
         : movement.kind === "count"
           ? "Stock count recorded"
           : movement.kind === "waste"

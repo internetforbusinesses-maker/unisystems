@@ -101,6 +101,7 @@ export function OverviewPage({
     sold: number;
     ordered: number;
     received: number;
+    returned: number;
     waste: number;
     adjustment: number;
   }>();
@@ -109,11 +110,13 @@ export function OverviewPage({
       sold: 0,
       ordered: 0,
       received: 0,
+      returned: 0,
       waste: 0,
       adjustment: 0,
     };
     if (movement.kind === "sale") totals.sold += movement.quantity;
     if (movement.kind === "receipt") totals.received += movement.quantity;
+    if (movement.kind === "return") totals.returned += movement.quantity;
     if (movement.kind === "waste") totals.waste += movement.quantity;
     if (movement.kind === "count") totals.adjustment += movement.newStock - movement.previousStock;
     stockTotalsByUnit.set(movement.stockUnit, totals);
@@ -124,6 +127,7 @@ export function OverviewPage({
         sold: 0,
         ordered: 0,
         received: 0,
+        returned: 0,
         waste: 0,
         adjustment: 0,
       };
@@ -204,7 +208,9 @@ export function OverviewPage({
         occurredAt: movement.createdAt,
         title: movement.kind === "receipt"
           ? "Stock received"
-          : movement.kind === "count"
+          : movement.kind === "return"
+            ? "Returned stock"
+            : movement.kind === "count"
             ? "Stock count recorded"
             : "Waste recorded",
         description: `${movement.productName} · ${movement.reason}`,
@@ -519,7 +525,7 @@ export function OverviewPage({
                   <strong>{unit}</strong>
                   <span>
                     Sold {formatQuantity(totals.sold)} · Ordered {formatQuantity(totals.ordered)} ·
-                    Received {formatQuantity(totals.received)} ·
+                    Received {formatQuantity(totals.received)} · Returned {formatQuantity(totals.returned)} ·
                     Waste {formatQuantity(totals.waste)} · Count adjustment{" "}
                     {totals.adjustment > 0 ? "+" : ""}{formatQuantity(totals.adjustment)}
                   </span>

@@ -16,6 +16,9 @@ import { OverviewPage } from "./features/overview/OverviewPage";
 import { ReportsPage } from "./features/reports/ReportsPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { OperatorPage } from "./features/operator/OperatorPage";
+import { ReturnsPage } from "./features/returns/ReturnsPage";
+import { getReturnableSaleLines, getReturnLineValueCents } from "./features/returns/returnUtils";
+import type { ReturnLineInput, ReturnOutcome, ReturnRecord } from "./features/returns/types";
 import type {
   CheckoutSubmission,
   MerchantReceiptProfile,
@@ -40,13 +43,14 @@ function getStockQuantity(product: Product, sellingQuantity: number) {
 }
 
 export default function App() {
-  const [activeWorkspace, setActiveWorkspace] = useState<"overview" | "pos" | "products" | "inventory" | "sales" | "reports" | "settings" | "operator">("overview");
+  const [activeWorkspace, setActiveWorkspace] = useState<"overview" | "pos" | "products" | "inventory" | "sales" | "returns" | "reports" | "settings" | "operator">("overview");
   const [receiptMerchant, setReceiptMerchant] = useState<MerchantReceiptProfile>(initialReceiptMerchant);
   const [catalogProducts, setCatalogProducts] = useState<Product[]>(products);
   const [inventoryMovements, setInventoryMovements] = useState<InventoryMovement[]>([]);
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
   const [inventorySection, setInventorySection] = useState<InventorySection>("stock");
   const [sales, setSales] = useState<SaleRecord[]>([]);
+  const [returns, setReturns] = useState<ReturnRecord[]>([]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<(typeof categories)[number]>("All items");
   const [order, setOrder] = useState<OrderLine[]>([]);
@@ -87,7 +91,7 @@ export default function App() {
     0,
   );
 
-  function navigateToWorkspace(workspace: "overview" | "pos" | "products" | "inventory" | "sales" | "reports" | "settings" | "operator") {
+  function navigateToWorkspace(workspace: "overview" | "pos" | "products" | "inventory" | "sales" | "returns" | "reports" | "settings" | "operator") {
     setActiveWorkspace(workspace);
     window.scrollTo({ top: 0, behavior: "auto" });
   }
@@ -392,6 +396,103 @@ export default function App() {
     return { success: true as const, sale };
   }
 
+  function createReturn(input: {
+    saleId: string;
+    reason: string;
+    notes: string;
+    outcome: ReturnOutcome;
+    lines: ReturnLineInput[];
+  }) {
+    const sale = sales.find((item) => item.id === input.saleId);
+    if (!sale) return "The original sale could not be found.";
+    if (!input.reason.trim()) return "Choose a reason for the return.";
+    if (input.lines.length === 0) return "Select at least one item to return.";
+
+    const balances = getReturnableSaleLines(sale, returns);
+    const seenLines = new Set<number>();
+    const returnId = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const returnNumber = `RET-${createdAt.slice(0, 10).replace(/-/g, "")}-${returnId.slice(0, 6).toUpperCase()}`;
+    const returnLines: ReturnRecord["lines"] = [];
+    const stockUpdates = new Map<string, { product: Product; quantity: number }>();
+
+    for (const line of input.lines) {
+      const saleItem = sale.items[line.saleLineIndex];
+      const balance = balances[line.saleLineIndex];
+      if (!saleItem || !balance || seenLines.has(line.saleLineIndex)) {
+        return "A selected sale item is invalid or was included more than once.";
+      }
+      if (!Number.isFinite(line.quantity) || line.quantity <= 0 || line.quantity > balance.remainingQuantity) {
+        return `Return quantity for ${saleItem.name} exceeds the quantity still available to return.`;
+      }
+      seenLines.add(line.saleLineIndex);
+      const valueCents = getReturnLineValueCents(balance, line.quantity);
+      const recordLine = {
+        ...line,
+        productId: saleItem.productId,
+        productName: saleItem.name,
+        sku: saleItem.sku,
+        unit: saleItem.unit,
+        valueCents,
+      };
+      returnLines.push(recordLine);
+
+      if (line.disposition === "restock") {
+        const product = catalogProducts.find((item) => item.id === saleItem.productId);
+        if (!product) return `The product for ${saleItem.name} is no longer in the catalogue.`;
+        const stockQuantity = line.quantity * (product.conversionFactor ?? 1);
+        if (!Number.isFinite(stockQuantity) || stockQuantity <= 0) {
+          return `The stock conversion for ${saleItem.name} is invalid.`;
+        }
+        const current = stockUpdates.get(product.id);
+        stockUpdates.set(product.id, {
+          product,
+          quantity: Math.round(((current?.quantity ?? 0) + stockQuantity + Number.EPSILON) * 1000) / 1000,
+        });
+      }
+    }
+
+    const movements: InventoryMovement[] = [...stockUpdates.values()].map(({ product, quantity }) => {
+      const newStock = Math.round((product.stock + quantity + Number.EPSILON) * 1000) / 1000;
+      return {
+        id: crypto.randomUUID(),
+        productId: product.id,
+        productName: product.name,
+        sku: product.sku,
+        stockUnit: product.stockUnit,
+        kind: "return",
+        quantity,
+        reason: `${returnNumber} · ${sale.receiptNumber}`,
+        previousStock: product.stock,
+        newStock,
+        createdAt,
+      };
+    });
+    const recordedReturn: ReturnRecord = {
+      id: returnId,
+      returnNumber,
+      originalSaleId: sale.id,
+      originalReceiptNumber: sale.receiptNumber,
+      createdAt,
+      cashierName: receiptMerchant.cashierName?.trim() || "Unassigned cashier",
+      reason: input.reason.trim(),
+      notes: input.notes.trim(),
+      outcome: input.outcome,
+      valueCents: returnLines.reduce((sum, line) => sum + line.valueCents, 0),
+      lines: returnLines,
+    };
+
+    if (stockUpdates.size > 0) {
+      setCatalogProducts((current) => current.map((product) => {
+        const update = stockUpdates.get(product.id);
+        return update ? { ...product, stock: update.product.stock + update.quantity } : product;
+      }));
+      setInventoryMovements((current) => [...movements, ...current]);
+    }
+    setReturns((current) => [recordedReturn, ...current]);
+    return undefined;
+  }
+
   function addScannedProduct() {
     const term = query.trim().toLowerCase();
     if (!term) {
@@ -498,6 +599,15 @@ export default function App() {
             <span>Sales</span>
           </button>
           <button
+            className={`navigation-item${activeWorkspace === "returns" ? " navigation-item--active" : ""}`}
+            type="button"
+            aria-current={activeWorkspace === "returns" ? "page" : undefined}
+            onClick={() => navigateToWorkspace("returns")}
+          >
+            <Icon name="returns" />
+            <span>Returns &amp; refunds</span>
+          </button>
+          <button
             className={`navigation-item${activeWorkspace === "reports" ? " navigation-item--active" : ""}`}
             type="button"
             aria-current={activeWorkspace === "reports" ? "page" : undefined}
@@ -592,6 +702,12 @@ export default function App() {
             <SalesPage
               sales={sales}
               onStartSale={() => navigateToWorkspace("pos")}
+            />
+          ) : activeWorkspace === "returns" ? (
+            <ReturnsPage
+              sales={sales}
+              returns={returns}
+              onCreateReturn={createReturn}
             />
           ) : activeWorkspace === "reports" ? (
             <ReportsPage
@@ -767,6 +883,15 @@ export default function App() {
         >
           <Icon name="sales" size={19} />
           <span>Sales</span>
+        </button>
+        <button
+          type="button"
+          className={activeWorkspace === "returns" ? "mobile-bottom-nav__item mobile-bottom-nav__item--active" : "mobile-bottom-nav__item"}
+          aria-current={activeWorkspace === "returns" ? "page" : undefined}
+          onClick={() => navigateToWorkspace("returns")}
+        >
+          <Icon name="returns" size={19} />
+          <span>Returns</span>
         </button>
         <button
           type="button"

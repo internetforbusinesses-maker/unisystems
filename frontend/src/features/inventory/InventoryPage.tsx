@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Icon } from "../../components/Icon";
 import type { Product, ProductCategory } from "../pos/products";
 
-export type MovementKind = "receipt" | "count" | "waste" | "sale";
+export type MovementKind = "receipt" | "return" | "count" | "waste" | "sale";
 
 export type InventoryMovementInput = {
   kind: MovementKind;
@@ -54,6 +54,9 @@ function getMovementLabel(movement: InventoryMovement) {
   }
   if (movement.kind === "sale") {
     return `Sold −${formatQuantity(movement.quantity)} ${movement.stockUnit}`;
+  }
+  if (movement.kind === "return") {
+    return `Returned +${formatQuantity(movement.quantity)} ${movement.stockUnit}`;
   }
   return `Received +${formatQuantity(movement.quantity)} ${movement.stockUnit}`;
 }
@@ -365,7 +368,7 @@ export function InventoryPage({
         <div className="inventory-section-heading">
           <div>
             <h2 id="inventory-activity-title">Recent stock activity</h2>
-            <p>A traceable preview of receipts, counts, and waste.</p>
+            <p>A traceable preview of receipts, returns, counts, and waste.</p>
           </div>
         </div>
         {movements.length > 0 ? (
@@ -373,7 +376,7 @@ export function InventoryPage({
             {movements.slice(0, 6).map((movement) => (
               <article className="inventory-activity-item" key={movement.id}>
                 <span className={`inventory-activity-icon inventory-activity-icon--${movement.kind}`}>
-                  <Icon name={movement.kind === "receipt" ? "plus" : movement.kind === "count" ? "inventory" : "minus"} size={17} />
+                  <Icon name={movement.kind === "receipt" || movement.kind === "return" ? "plus" : movement.kind === "count" ? "inventory" : "minus"} size={17} />
                 </span>
                 <div className="inventory-activity-copy">
                   <strong>{movement.productName}</strong>
