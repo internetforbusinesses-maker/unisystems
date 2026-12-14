@@ -24,6 +24,7 @@ This folder is the working source of truth for planning and specifying the UniSy
 | [MVP feature backlog](10-mvp-feature-backlog.md) | Product owner, analysts, developers, testers | Prioritized MVP features with observable acceptance criteria. |
 | [Proposed source structure](11-mvp-source-structure.md) | Developers, technical/IS lead | Recommended frontend/backend `src` components and ownership boundaries. |
 | [Agent and skill catalog](12-agent-and-skill-catalog.md) | Whole delivery team | Project-local Copilot skills, specialist agents, and collaboration sequence. |
+| [Implementation progress](../progress/README.md) | Whole delivery team | Current preview/API capabilities, deployment notes, known gaps, and dated progress updates. |
 
 ## How to use and maintain these documents
 
@@ -35,4 +36,4 @@ This folder is the working source of truth for planning and specifying the UniSy
 
 ## Current planning constraints
 
-The current workspace contains product-planning material, not a confirmed implementation, team roster, budget, customer research, or selected hosting/payment vendors. Therefore delivery dates, costs, tax behavior, hardware compatibility, and regulatory details remain unconfirmed. See the open decisions in the risk and decision register.
+The workspace now contains a React product preview—including return-aware overview, reports, inventory activity, and cashier performance—and an initial Spring Boot API foundation, in addition to planning material. These are not a confirmed pilot implementation or production release: the retail workflows remain browser-memory-only, and the API does not persist sales, returns, tenders, or stock movements. The delivery team, budget, customer research, tax behavior, return/refund policy, hardware compatibility, hosting/payment vendors, and regulatory details remain unconfirmed. See the open decisions in the risk and decision register and the implementation state in [Progress](../progress/README.md).

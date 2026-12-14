@@ -14,6 +14,8 @@ export type ReturnLineRecord = ReturnLineInput & {
   productName: string;
   sku: string;
   unit: string;
+  stockQuantity: number;
+  stockUnit: string;
   valueCents: number;
 };
 
@@ -24,6 +26,7 @@ export type ReturnRecord = {
   originalReceiptNumber: string;
   createdAt: string;
   cashierName: string;
+  processorRegisterName: string;
   reason: string;
   notes: string;
   outcome: ReturnOutcome;

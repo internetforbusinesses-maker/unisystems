@@ -35,7 +35,7 @@ Priorities: **M** = Must for MVP; **M\*** = becomes Must if the pilot customer c
 | MVP-14 | M | Durable sale completion | Sale, sale lines, tender, and stock movement are committed consistently; the UI reports success only after commit. |
 | MVP-15 | M | Idempotent sale submission | Retrying the same request cannot create a duplicate sale; cashier sees the original result or a clear unresolved state. |
 | MVP-16 | M | Receipt | Receipt uses approved business, sale, tax, and tender details; printer failure does not duplicate or reverse a committed sale. |
-| MVP-17 | M | Void/refund control | Only permitted users can reverse/refund a completed sale; each reversal links to the original, records actor and reason, and applies the approved tender and stock treatment. Full-sale refunds are required; partial refunds follow the pilot decision. |
+| MVP-17 | M | Return/refund control | Only permitted users can return/refund eligible completed-sale quantities; each return links to original sale lines, prevents duplicate/excess quantity, records processor/reason/condition/outcome, and applies a per-line stock disposition. Only approved sellable restock increases sellable stock; refund-provider outcome is tracked separately. |
 | MVP-18 | M | Close/reconcile shift | Close captures expected totals by tender, counted cash, and variance; refunds and other approved cash movements are included; handling/approval follows the agreed policy. |
 
 ## Epic D — Inventory and fresh-produce loss
@@ -53,9 +53,9 @@ Priorities: **M** = Must for MVP; **M\*** = becomes Must if the pilot customer c
 
 | ID | Priority | Feature | Acceptance criteria |
 |---|---|---|---|
-| MVP-25 | M | Sales report | Authorized users filter sales by period/branch and distinguish completed, voided, and refunded transactions. |
-| MVP-26 | M | Stock movement and waste report | User can reconcile movement types, quantity, source, timestamp, and actor. |
-| MVP-27 | M | Product performance | Report shows quantity and revenue; gross margin appears only when approved cost method/data are available and is labeled clearly. |
+| MVP-25 | M | Sales and return report | Authorized users filter by period/branch and distinguish sales before returns, return value, net sales, and completed/voided/refunded settlement status. Return value is attributed to the original sale cashier/register; processor remains independently auditable. |
+| MVP-26 | M | Stock movement and waste report | User can reconcile movement types, quantity, source, timestamp, and actor; return quantities distinguish sellable restock, quarantine, supplier return, and write-off. |
+| MVP-27 | M | Product and cashier performance | Report shows sold/returned/net quantities and sales-before-returns/return/net revenue by product and cashier/register; gross margin appears only when approved cost method/data are available and is labeled clearly. |
 | MVP-28 | S | Export | Authorized user can export agreed report data without exposing another tenant's data. |
 | MVP-29 | M | Audit history | Sensitive actions—price changes, refunds, adjustments, role changes—are attributable and searchable by authorized users. |
 | MVP-30 | M | Operational readiness | Staging deployment, backups, successful restore test, monitoring, support process, staff training, and agreed baseline/target measurements are ready before pilot. |

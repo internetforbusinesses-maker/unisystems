@@ -7,10 +7,12 @@ import type { Product } from "../pos/products";
 import { tenderMethodLabels, type SaleRecord, type TenderMethod } from "../sales/types";
 import { formatMoney } from "../../utils/money";
 import { downloadCsv, getDiscountAllocations } from "./reportUtils";
+import type { ReturnRecord } from "../returns/types";
 
 type ReportsPageProps = {
   products: Product[];
   sales: SaleRecord[];
+  returns: ReturnRecord[];
   movements: InventoryMovement[];
   purchaseOrders: PurchaseOrder[];
 };
@@ -29,7 +31,7 @@ function toCurrencyDecimal(cents: number) {
   return (cents / 100).toFixed(2);
 }
 
-export function ReportsPage({ products, sales, movements, purchaseOrders }: ReportsPageProps) {
+export function ReportsPage({ products, sales, returns, movements, purchaseOrders }: ReportsPageProps) {
   const [range, setRange] = useState<ReportRange>("seven-days");
   const now = new Date();
   const daysInRange = range === "today" ? 1 : range === "seven-days" ? 7 : range === "thirty-days" ? 30 : undefined;
@@ -41,24 +43,40 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
     return time <= now.getTime() && (rangeStart === undefined || time >= rangeStart);
   };
   const reportSales = sales.filter((sale) => inRange(sale.completedAt));
+  const reportReturns = returns.filter((record) => inRange(record.createdAt));
   const reportMovements = movements.filter((movement) => inRange(movement.createdAt));
   const reportOrders = purchaseOrders.filter((purchaseOrder) => inRange(purchaseOrder.createdAt));
-  const salesTotalCents = reportSales.reduce((sum, sale) => sum + sale.totalCents, 0);
+  const salesBeforeReturnsCents = reportSales.reduce((sum, sale) => sum + sale.totalCents, 0);
+  const returnValueCents = reportReturns.reduce((sum, record) => sum + record.valueCents, 0);
+  const netSalesCents = salesBeforeReturnsCents - returnValueCents;
   const discountTotalCents = reportSales.reduce((sum, sale) => sum + sale.discountCents, 0);
-  const averageSaleCents = reportSales.length > 0 ? Math.round(salesTotalCents / reportSales.length) : 0;
+  const averageSaleCents = reportSales.length > 0 ? Math.round(netSalesCents / reportSales.length) : 0;
 
   const dailyTrend = useMemo(() => {
-    const byDate = new Map<string, { date: Date; totalCents: number; count: number }>();
+    const byDate = new Map<string, { date: Date; salesCents: number; returnsCents: number; count: number }>();
     for (const sale of reportSales) {
       const date = new Date(sale.completedAt);
       const key = dateKey(date);
       const bucket = byDate.get(key) ?? {
         date: new Date(date.getFullYear(), date.getMonth(), date.getDate()),
-        totalCents: 0,
+        salesCents: 0,
+        returnsCents: 0,
         count: 0,
       };
-      bucket.totalCents += sale.totalCents;
+      bucket.salesCents += sale.totalCents;
       bucket.count += 1;
+      byDate.set(key, bucket);
+    }
+    for (const record of reportReturns) {
+      const date = new Date(record.createdAt);
+      const key = dateKey(date);
+      const bucket = byDate.get(key) ?? {
+        date: new Date(date.getFullYear(), date.getMonth(), date.getDate()),
+        salesCents: 0,
+        returnsCents: 0,
+        count: 0,
+      };
+      bucket.returnsCents += record.valueCents;
       byDate.set(key, bucket);
     }
 
@@ -66,14 +84,14 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
       for (let offset = daysInRange - 1; offset >= 0; offset -= 1) {
         const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
         const key = dateKey(date);
-        if (!byDate.has(key)) byDate.set(key, { date, totalCents: 0, count: 0 });
+        if (!byDate.has(key)) byDate.set(key, { date, salesCents: 0, returnsCents: 0, count: 0 });
       }
     }
     return [...byDate.entries()]
       .sort(([first], [second]) => first.localeCompare(second))
-      .map(([key, bucket]) => ({ key, ...bucket }));
-  }, [daysInRange, now.getDate(), now.getFullYear(), now.getMonth(), reportSales]);
-  const maxDailySalesCents = Math.max(...dailyTrend.map((day) => day.totalCents), 0);
+      .map(([key, bucket]) => ({ key, ...bucket, netCents: bucket.salesCents - bucket.returnsCents }));
+  }, [daysInRange, now.getDate(), now.getFullYear(), now.getMonth(), reportReturns, reportSales]);
+  const maxDailySalesCents = Math.max(...dailyTrend.map((day) => Math.max(0, day.netCents)), 0);
 
   const tenderTotals = new Map<TenderMethod, { amountCents: number; entries: number }>();
   for (const sale of reportSales) {
@@ -94,8 +112,11 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
     sku: string;
     unit: string;
     quantity: number;
+    returnedQuantity: number;
     salesLines: number;
     salesIds: Set<string>;
+    salesCents: number;
+    returnValueCents: number;
     netSalesCents: number;
   }>();
   for (const sale of reportSales) {
@@ -107,19 +128,51 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
         sku: item.sku,
         unit: item.unit,
         quantity: 0,
+        returnedQuantity: 0,
         salesLines: 0,
         salesIds: new Set<string>(),
+        salesCents: 0,
+        returnValueCents: 0,
         netSalesCents: 0,
       };
       performance.quantity += item.quantity;
       performance.salesLines += 1;
       performance.salesIds.add(sale.id);
+      performance.salesCents += Math.max(0, item.lineTotalCents - discountAllocations[index]);
       performance.netSalesCents += Math.max(0, item.lineTotalCents - discountAllocations[index]);
       productPerformance.set(item.productId, performance);
     });
   }
+  const salesById = new Map(sales.map((sale) => [sale.id, sale]));
+  for (const record of reportReturns) {
+    const originalSale = salesById.get(record.originalSaleId);
+    if (!originalSale) continue;
+    for (const line of record.lines) {
+      const performance = productPerformance.get(line.productId) ?? {
+        productId: line.productId,
+        name: line.productName,
+        sku: line.sku,
+        unit: line.unit,
+        quantity: 0,
+        returnedQuantity: 0,
+        salesLines: 0,
+        salesIds: new Set<string>(),
+        salesCents: 0,
+        returnValueCents: 0,
+        netSalesCents: 0,
+      };
+      performance.returnedQuantity += line.quantity;
+      performance.returnValueCents += line.valueCents;
+      performance.netSalesCents -= line.valueCents;
+      productPerformance.set(line.productId, performance);
+    }
+  }
   const productRows = [...productPerformance.values()]
-    .map((product) => ({ ...product, transactions: product.salesIds.size }))
+    .map((product) => ({
+      ...product,
+      netQuantity: product.quantity - product.returnedQuantity,
+      transactions: product.salesIds.size,
+    }))
     .sort((first, second) => second.netSalesCents - first.netSalesCents);
   const productsWithoutSales = products
     .filter((product) => product.active !== false && !productPerformance.has(product.id))
@@ -130,7 +183,10 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
     cashierName: string;
     registerName: string;
     sales: number;
+    salesBeforeReturnsCents: number;
+    returnValueCents: number;
     netSalesCents: number;
+    returnCount: number;
   }>();
   const cashierProductPerformance = new Map<string, {
     cashierName: string;
@@ -140,6 +196,9 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
     sku: string;
     unit: string;
     quantity: number;
+    returnedQuantity: number;
+    salesCents: number;
+    returnValueCents: number;
     netSalesCents: number;
     saleIds: Set<string>;
   }>();
@@ -151,9 +210,13 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
       cashierName,
       registerName,
       sales: 0,
+      salesBeforeReturnsCents: 0,
+      returnValueCents: 0,
       netSalesCents: 0,
+      returnCount: 0,
     };
     cashierTotals.sales += 1;
+    cashierTotals.salesBeforeReturnsCents += sale.totalCents;
     cashierTotals.netSalesCents += sale.totalCents;
     cashierPerformance.set(cashierKey, cashierTotals);
 
@@ -168,14 +231,61 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
         sku: item.sku,
         unit: item.unit,
         quantity: 0,
+        returnedQuantity: 0,
+        salesCents: 0,
+        returnValueCents: 0,
         netSalesCents: 0,
         saleIds: new Set<string>(),
       };
       productTotals.quantity += item.quantity;
-      productTotals.netSalesCents += Math.max(0, item.lineTotalCents - discountAllocations[index]);
+      const itemSalesCents = Math.max(0, item.lineTotalCents - discountAllocations[index]);
+      productTotals.salesCents += itemSalesCents;
+      productTotals.netSalesCents += itemSalesCents;
       productTotals.saleIds.add(sale.id);
       cashierProductPerformance.set(productKey, productTotals);
     });
+  }
+  for (const record of reportReturns) {
+    const originalSale = salesById.get(record.originalSaleId);
+    if (!originalSale) continue;
+    const cashierName = originalSale.merchant.cashierName?.trim() || "Unassigned cashier";
+    const registerName = originalSale.merchant.registerName || "Unassigned register";
+    const cashierKey = `${cashierName}\u0000${registerName}`;
+    const cashierTotals = cashierPerformance.get(cashierKey) ?? {
+      cashierName,
+      registerName,
+      sales: 0,
+      salesBeforeReturnsCents: 0,
+      returnValueCents: 0,
+      netSalesCents: 0,
+      returnCount: 0,
+    };
+    cashierTotals.returnValueCents += record.valueCents;
+    cashierTotals.netSalesCents -= record.valueCents;
+    cashierTotals.returnCount += 1;
+    cashierPerformance.set(cashierKey, cashierTotals);
+
+    for (const line of record.lines) {
+      const productKey = `${cashierKey}\u0000${line.productId}`;
+      const productTotals = cashierProductPerformance.get(productKey) ?? {
+        cashierName,
+        registerName,
+        productId: line.productId,
+        productName: line.productName,
+        sku: line.sku,
+        unit: line.unit,
+        quantity: 0,
+        returnedQuantity: 0,
+        salesCents: 0,
+        returnValueCents: 0,
+        netSalesCents: 0,
+        saleIds: new Set<string>(),
+      };
+      productTotals.returnedQuantity += line.quantity;
+      productTotals.returnValueCents += line.valueCents;
+      productTotals.netSalesCents -= line.valueCents;
+      cashierProductPerformance.set(productKey, productTotals);
+    }
   }
   const cashierRows = [...cashierPerformance.values()]
     .sort((first, second) =>
@@ -183,7 +293,11 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
       first.registerName.localeCompare(second.registerName),
     );
   const cashierProductRows = [...cashierProductPerformance.values()]
-    .map((product) => ({ ...product, transactions: product.saleIds.size }))
+    .map((product) => ({
+      ...product,
+      netQuantity: product.quantity - product.returnedQuantity,
+      transactions: product.saleIds.size,
+    }))
     .sort((first, second) =>
       first.cashierName.localeCompare(second.cashierName) ||
       first.registerName.localeCompare(second.registerName) ||
@@ -199,6 +313,10 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
     ordered: number;
     received: number;
     returned: number;
+    restocked: number;
+    quarantined: number;
+    supplierReturn: number;
+    writeoff: number;
     waste: number;
     adjustment: number;
     events: number;
@@ -214,13 +332,16 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
       ordered: 0,
       received: 0,
       returned: 0,
+      restocked: 0,
+      quarantined: 0,
+      supplierReturn: 0,
+      writeoff: 0,
       waste: 0,
       adjustment: 0,
       events: 0,
     };
     if (movement.kind === "sale") totals.sold += movement.quantity;
     if (movement.kind === "receipt") totals.received += movement.quantity;
-    if (movement.kind === "return") totals.returned += movement.quantity;
     if (movement.kind === "waste") totals.waste += movement.quantity;
     if (movement.kind === "count") totals.adjustment += movement.newStock - movement.previousStock;
     totals.events += 1;
@@ -238,6 +359,10 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
         ordered: 0,
         received: 0,
         returned: 0,
+        restocked: 0,
+        quarantined: 0,
+        supplierReturn: 0,
+        writeoff: 0,
         waste: 0,
         adjustment: 0,
         events: 0,
@@ -247,9 +372,46 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
     }
   }
 
+  for (const record of reportReturns) {
+    for (const line of record.lines) {
+      const movementKey = `${line.productId}\u0000${line.stockUnit}`;
+      const totals = movementTotals.get(movementKey) ?? {
+        productId: line.productId,
+        productName: line.productName,
+        sku: line.sku,
+        stockUnit: line.stockUnit,
+        sold: 0,
+        ordered: 0,
+        received: 0,
+        returned: 0,
+        restocked: 0,
+        quarantined: 0,
+        supplierReturn: 0,
+        writeoff: 0,
+        waste: 0,
+        adjustment: 0,
+        events: 0,
+      };
+      totals.returned += line.stockQuantity;
+      if (line.disposition === "restock") totals.restocked += line.stockQuantity;
+      if (line.disposition === "quarantine") totals.quarantined += line.stockQuantity;
+      if (line.disposition === "supplier") totals.supplierReturn += line.stockQuantity;
+      if (line.disposition === "writeoff") totals.writeoff += line.stockQuantity;
+      totals.events += 1;
+      movementTotals.set(movementKey, totals);
+    }
+  }
+
   const receivedLines = reportMovements.filter((movement) => movement.kind === "receipt");
   const receivedProducts = new Set(receivedLines.map((movement) => movement.productId)).size;
   const openOrders = reportOrders.filter((purchaseOrder) => getPurchaseOrderStatus(purchaseOrder) !== "Received");
+  const returnOutcomeTotals = new Map<string, { count: number; valueCents: number }>();
+  for (const record of reportReturns) {
+    const current = returnOutcomeTotals.get(record.outcome) ?? { count: 0, valueCents: 0 };
+    current.count += 1;
+    current.valueCents += record.valueCents;
+    returnOutcomeTotals.set(record.outcome, current);
+  }
 
   function exportSales() {
     downloadCsv("unisystems-sales-report.csv", [
@@ -271,20 +433,52 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
 
   function exportCashierPerformance() {
     downloadCsv("unisystems-cashier-performance.csv", [
-      ["Cashier", "Register", "Product", "SKU", "Quantity sold", "Unit", "Transactions", "Net item sales ZAR"],
+      ["Cashier", "Register", "Product", "SKU", "Quantity sold", "Quantity returned", "Net quantity", "Unit", "Transactions", "Sales before returns ZAR", "Return value ZAR", "Net sales ZAR"],
       ...cashierProductRows.map((row) => [
         row.cashierName,
         row.registerName,
         row.productName,
         row.sku,
         row.quantity,
+        row.returnedQuantity,
+        row.netQuantity,
         row.unit,
         row.transactions,
+        toCurrencyDecimal(row.salesCents),
+        toCurrencyDecimal(row.returnValueCents),
         toCurrencyDecimal(row.netSalesCents),
       ]),
     ]);
   }
 
+  function exportReturns() {
+    downloadCsv("unisystems-returns-report.csv", [
+      ["Return", "Original receipt", "Returned at", "Cashier who processed", "Processor register", "Sale cashier", "Sale register", "Reason", "Product", "SKU", "Quantity", "Stock quantity", "Stock unit", "Condition", "Disposition", "Outcome", "Value ZAR", "Notes"],
+      ...reportReturns.flatMap((record) => {
+        const sale = salesById.get(record.originalSaleId);
+        return record.lines.map((line) => [
+          record.returnNumber,
+          record.originalReceiptNumber,
+          record.createdAt,
+          record.cashierName,
+          record.processorRegisterName,
+          sale?.merchant.cashierName || "Unassigned cashier",
+          sale?.merchant.registerName || "Unassigned register",
+          record.reason,
+          line.productName,
+          line.sku,
+          line.quantity,
+          line.stockQuantity,
+          line.stockUnit,
+          line.condition,
+          line.disposition,
+          record.outcome,
+          toCurrencyDecimal(line.valueCents),
+          record.notes,
+        ]);
+      }),
+    ]);
+  }
   function exportInventory() {
     downloadCsv("unisystems-stock-movements.csv", [
       ["Date", "Product", "SKU", "Movement", "Quantity", "Unit", "Reason", "Previous stock", "New stock"],
@@ -321,6 +515,11 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
     ]);
   }
 
+  const returnOutcomeLabels = {
+    "original-tender": "Original-tender refund",
+    "store-credit": "Store credit",
+    exchange: "Exchange value",
+  } as const;
   const rangeLabel = range === "today"
     ? "Today"
     : range === "seven-days"
@@ -350,7 +549,7 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
 
       <div className="reports-preview-note" role="note">
         <Icon name="info" size={18} />
-        <p><strong>Preview report · {rangeLabel}.</strong> Data is held in this browser session and resets on refresh. Cashier attribution uses the cashier assigned to the register when each sale is completed; payment and tax figures are illustrative, and gross profit, refunds, and voids are unavailable because their source records are not implemented.</p>
+        <p><strong>Preview report · {rangeLabel}.</strong> Data is held in this browser session and resets on refresh. Returns are attributed to the cashier and register on the original sale; recorded refunds, credits, and exchanges are not financially settled in this preview. Tax, gross profit, and voids are not configured.</p>
       </div>
 
       <section className="reports-export-actions" aria-label="Export report data">
@@ -362,6 +561,10 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
         <button className="product-secondary-action" type="button" onClick={exportCashierPerformance} disabled={cashierProductRows.length === 0}>
           <Icon name="sales" size={16} />
           Cashier CSV
+        </button>
+        <button className="product-secondary-action" type="button" onClick={exportReturns} disabled={reportReturns.length === 0}>
+          <Icon name="returns" size={16} />
+          Returns CSV
         </button>
         <button className="product-secondary-action" type="button" onClick={exportInventory} disabled={reportMovements.length === 0}>
           <Icon name="inventory" size={16} />
@@ -375,24 +578,24 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
 
       <section className="product-metrics reports-metrics" aria-label={`${rangeLabel} report summary`}>
         <article className="product-metric">
-          <span>Net sales</span>
-          <strong>{formatMoney(salesTotalCents)}</strong>
-          <small>After discounts · tax not configured</small>
+          <span>Sales before returns</span>
+          <strong>{formatMoney(salesBeforeReturnsCents)}</strong>
+          <small>{reportSales.length} sales · after discounts</small>
         </article>
         <article className="product-metric">
-          <span>Sales recorded</span>
-          <strong>{reportSales.length}</strong>
-          <small>Completed preview transactions</small>
+          <span>Return value recorded</span>
+          <strong>{formatMoney(returnValueCents)}</strong>
+          <small>{reportReturns.length} returns · not settled</small>
         </article>
         <article className="product-metric">
-          <span>Average sale</span>
-          <strong>{formatMoney(averageSaleCents)}</strong>
-          <small>Net sales ÷ transactions</small>
+          <span>Net sales after returns</span>
+          <strong>{formatMoney(netSalesCents)}</strong>
+          <small>Sales less return value</small>
         </article>
         <article className="product-metric product-metric--attention">
-          <span>Discounts applied</span>
-          <strong>{formatMoney(discountTotalCents)}</strong>
-          <small>Across the selected period</small>
+          <span>Average net sale</span>
+          <strong>{formatMoney(averageSaleCents)}</strong>
+          <small>Net sales ÷ sale transactions · {formatMoney(discountTotalCents)} discounts</small>
         </article>
       </section>
 
@@ -401,9 +604,9 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
           <div className="overview-panel__heading">
             <div>
               <h2 id="reports-trend-title">Sales by day</h2>
-              <p>{rangeLabel} · transaction count and net sales after discounts.</p>
+              <p>{rangeLabel} · sales less returns recorded on each date.</p>
             </div>
-            <strong className="reports-panel__total">{formatMoney(salesTotalCents)}</strong>
+            <strong className="reports-panel__total">{formatMoney(netSalesCents)}</strong>
           </div>
           {dailyTrend.length > 0 ? (
             <ol className="reports-trend-list">
@@ -415,10 +618,10 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
                     month: range === "today" ? undefined : "short",
                   })}</time>
                   <span className="reports-trend-list__track" aria-hidden="true">
-                    <span style={{ width: `${maxDailySalesCents > 0 ? (day.totalCents / maxDailySalesCents) * 100 : 0}%` }} />
+                    <span style={{ width: `${maxDailySalesCents > 0 ? (Math.max(0, day.netCents) / maxDailySalesCents) * 100 : 0}%` }} />
                   </span>
-                  <small>{day.count} {day.count === 1 ? "sale" : "sales"}</small>
-                  <strong>{formatMoney(day.totalCents)}</strong>
+                  <small>{day.count} {day.count === 1 ? "sale" : "sales"} · returned {formatMoney(day.returnsCents)}</small>
+                  <strong>{formatMoney(day.netCents)}</strong>
                 </li>
               ))}
             </ol>
@@ -435,7 +638,7 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
           <div className="overview-panel__heading">
             <div>
               <h2 id="reports-tenders-title">Sales by tender</h2>
-              <p>Payment mix for {rangeLabel.toLowerCase()}.</p>
+              <p>Original sale tender mix for {rangeLabel.toLowerCase()}.</p>
             </div>
           </div>
           {tenderRows.length > 0 ? (
@@ -459,11 +662,38 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
           <p className="reports-caveat">This is recorded tender allocation; no provider settlement or bank reconciliation is connected.</p>
         </section>
 
+        <section className="overview-panel reports-panel" aria-labelledby="reports-returns-title">
+          <div className="overview-panel__heading">
+            <div>
+              <h2 id="reports-returns-title">Returns &amp; refunds</h2>
+              <p>Recorded customer value by intended outcome; not a payment settlement report.</p>
+            </div>
+          </div>
+          {returnOutcomeTotals.size > 0 ? (
+            <ul className="overview-tender-list">
+              {[...returnOutcomeTotals.entries()].map(([outcome, totals]) => (
+                <li key={outcome}>
+                  <span className="overview-tender-list__label">
+                    <strong>{returnOutcomeLabels[outcome as keyof typeof returnOutcomeLabels]}</strong>
+                    <small>{totals.count} {totals.count === 1 ? "return" : "returns"} recorded</small>
+                  </span>
+                  <strong>{formatMoney(totals.valueCents)}</strong>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="overview-empty overview-empty--compact">
+              <strong>No returns in this period</strong>
+              <p>Return value and intended settlement type will appear after a return is recorded.</p>
+            </div>
+          )}
+        </section>
+
         <section className="overview-panel reports-panel reports-panel--wide" aria-labelledby="reports-products-title">
           <div className="overview-panel__heading">
             <div>
               <h2 id="reports-products-title">Product performance</h2>
-              <p>Net item sales after proportional discounts; cost and margin are not calculated.</p>
+              <p>Sales, returned quantities, and net revenue after return values; cost and margin are not calculated.</p>
             </div>
           </div>
           {productRows.length > 0 ? (
@@ -472,9 +702,13 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
                 <thead>
                   <tr>
                     <th scope="col">Product</th>
-                    <th scope="col">Quantity sold</th>
+                    <th scope="col">Sold</th>
+                    <th scope="col">Returned</th>
+                    <th scope="col">Net quantity</th>
                     <th scope="col">Sales lines</th>
                     <th scope="col">Transactions</th>
+                    <th scope="col">Sales before returns</th>
+                    <th scope="col">Return value</th>
                     <th scope="col">Net sales</th>
                   </tr>
                 </thead>
@@ -483,8 +717,12 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
                     <tr key={product.productId}>
                       <td><strong>{product.name}</strong><small>{product.sku}</small></td>
                       <td>{formatQuantity(product.quantity)} {product.unit}</td>
+                      <td>{formatQuantity(product.returnedQuantity)} {product.unit}</td>
+                      <td>{formatQuantity(product.netQuantity)} {product.unit}</td>
                       <td>{product.salesLines}</td>
                       <td>{product.transactions}</td>
+                      <td>{formatMoney(product.salesCents)}</td>
+                      <td>{formatMoney(product.returnValueCents)}</td>
                       <td><strong>{formatMoney(product.netSalesCents)}</strong></td>
                     </tr>
                   ))}
@@ -503,7 +741,7 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
           <div className="overview-panel__heading">
             <div>
               <h2 id="reports-cashier-title">Cashier performance</h2>
-              <p>Completed sales attributed to the cashier and register saved on each transaction.</p>
+              <p>Return value is attributed to the cashier and register on the original sale, not the cashier who processed the return.</p>
             </div>
           </div>
           {cashierRows.length > 0 ? (
@@ -514,6 +752,8 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
                     <th scope="col">Cashier</th>
                     <th scope="col">Register</th>
                     <th scope="col">Sales</th>
+                    <th scope="col">Sales before returns</th>
+                    <th scope="col">Returns</th>
                     <th scope="col">Net sales</th>
                   </tr>
                 </thead>
@@ -523,6 +763,8 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
                       <td><strong>{cashier.cashierName}</strong></td>
                       <td>{cashier.registerName}</td>
                       <td>{cashier.sales}</td>
+                      <td>{formatMoney(cashier.salesBeforeReturnsCents)}</td>
+                      <td>{formatMoney(cashier.returnValueCents)} <small>{cashier.returnCount} returns</small></td>
                       <td><strong>{formatMoney(cashier.netSalesCents)}</strong></td>
                     </tr>
                   ))}
@@ -541,7 +783,7 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
           <div className="overview-panel__heading">
             <div>
               <h2 id="reports-cashier-products-title">Products sold by cashier</h2>
-              <p>Quantity and net item sales after allocated discounts, grouped by cashier, register, and product.</p>
+              <p>Quantities and revenue net of returns, attributed to the original sale cashier, register, and product.</p>
             </div>
           </div>
           {cashierProductRows.length > 0 ? (
@@ -553,7 +795,11 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
                     <th scope="col">Register</th>
                     <th scope="col">Product</th>
                     <th scope="col">Quantity sold</th>
+                    <th scope="col">Quantity returned</th>
+                    <th scope="col">Net quantity</th>
                     <th scope="col">Transactions</th>
+                    <th scope="col">Sales before returns</th>
+                    <th scope="col">Return value</th>
                     <th scope="col">Net item sales</th>
                   </tr>
                 </thead>
@@ -564,7 +810,11 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
                       <td>{product.registerName}</td>
                       <td><strong>{product.productName}</strong><small>{product.sku}</small></td>
                       <td>{formatQuantity(product.quantity)} {product.unit}</td>
+                      <td>{formatQuantity(product.returnedQuantity)} {product.unit}</td>
+                      <td>{formatQuantity(product.netQuantity)} {product.unit}</td>
                       <td>{product.transactions}</td>
+                      <td>{formatMoney(product.salesCents)}</td>
+                      <td>{formatMoney(product.returnValueCents)}</td>
                       <td><strong>{formatMoney(product.netSalesCents)}</strong></td>
                     </tr>
                   ))}
@@ -615,7 +865,7 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
           <div className="overview-panel__heading">
             <div>
               <h2 id="reports-stock-title">Stock movement by product and unit</h2>
-              <p>{reportMovements.length} movement events · {receivedLines.length} receiving lines across {receivedProducts} products. Quantities are kept separate by product and stock unit.</p>
+              <p>{reportMovements.length} ledger movements · {receivedLines.length} receiving lines across {receivedProducts} products. Return dispositions are converted to and grouped by stock unit.</p>
             </div>
           </div>
           {movementTotals.size > 0 ? (
@@ -629,6 +879,10 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
                     <th scope="col">Ordered</th>
                     <th scope="col">Received</th>
                     <th scope="col">Returned</th>
+                    <th scope="col">Restocked</th>
+                    <th scope="col">Quarantined</th>
+                    <th scope="col">To supplier</th>
+                    <th scope="col">Written off</th>
                     <th scope="col">Waste</th>
                     <th scope="col">Count adjustment</th>
                     <th scope="col">Movement events</th>
@@ -648,6 +902,10 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
                       <td>{formatQuantity(totals.ordered)}</td>
                       <td>{formatQuantity(totals.received)}</td>
                       <td>{formatQuantity(totals.returned)}</td>
+                      <td>{formatQuantity(totals.restocked)}</td>
+                      <td>{formatQuantity(totals.quarantined)}</td>
+                      <td>{formatQuantity(totals.supplierReturn)}</td>
+                      <td>{formatQuantity(totals.writeoff)}</td>
                       <td>{formatQuantity(totals.waste)}</td>
                       <td>{totals.adjustment > 0 ? "+" : ""}{formatQuantity(totals.adjustment)}</td>
                       <td>{totals.events}</td>
@@ -662,7 +920,7 @@ export function ReportsPage({ products, sales, movements, purchaseOrders }: Repo
               <p>Sales, receipts, returns, waste, and counts will be included when recorded.</p>
             </div>
           )}
-          <p className="reports-caveat">Order quantities reflect orders created in this period; received quantities reflect stock receipt movements in the period.</p>
+          <p className="reports-caveat">Returned quantities are grouped by stock unit and disposition. Only sellable restocks increase available inventory; quarantined, supplier-returned, and written-off units do not.</p>
         </section>
 
         <section className="overview-panel reports-panel" aria-labelledby="reports-orders-title">

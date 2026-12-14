@@ -1720,8 +1720,8 @@ a:focus-visible {
 
 .inventory-activity-icon {
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   flex: 0 0 auto;
   place-items: center;
   border-radius: 10px;
@@ -1729,9 +1729,48 @@ a:focus-visible {
   color: #5d7893;
 }
 
+.inventory-activity-image {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  overflow: hidden;
+  place-items: center;
+  border: 1px solid #e8edf3;
+  border-radius: 9px;
+  background: #f7f9fc;
+  color: var(--brand-blue);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.inventory-activity-image img {
+  width: 100%;
+  height: 100%;
+  padding: 2px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+
 .inventory-activity-icon--receipt {
   background: #edf8ef;
   color: #328148;
+}
+
+.inventory-activity-icon--return {
+  background: #edf8ef;
+  color: #328148;
+}
+
+.inventory-activity-icon--quarantine {
+  background: #fff6e8;
+  color: #a56d24;
+}
+
+.inventory-activity-icon--supplier-return,
+.inventory-activity-icon--writeoff {
+  background: #fff0ef;
+  color: #b94d44;
 }
 
 .inventory-activity-icon--count {
@@ -5353,6 +5392,139 @@ a:focus-visible {
   font-size: 10px;
 }
 
+.operator-sales-chart {
+  min-width: 0;
+  margin-top: 15px;
+  padding: 17px;
+}
+
+.operator-sales-chart .settings-card__header {
+  align-items: center;
+}
+
+.operator-chart-period {
+  display: flex;
+  min-width: 132px;
+  flex-direction: column;
+  gap: 5px;
+  margin-left: auto;
+  color: #74869a;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.operator-chart-period select {
+  min-height: 38px;
+  padding: 0 30px 0 10px;
+  border: 1px solid #dfe7ef;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+}
+
+.operator-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 15px 0 3px 4px;
+}
+
+.operator-chart-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #647b93;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.operator-chart-legend i {
+  display: inline-block;
+  width: 17px;
+  height: 3px;
+  border-radius: 3px;
+}
+
+.operator-chart-legend__sales {
+  background: #0366c7;
+}
+
+.operator-chart-legend__returns {
+  background: #e19a39;
+}
+
+.operator-chart-legend__net {
+  background: #36a269;
+}
+
+.operator-chart-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.operator-sales-chart__svg {
+  display: block;
+  width: 100%;
+  min-width: 620px;
+  height: auto;
+  overflow: visible;
+}
+
+.operator-chart-gridline {
+  stroke: #edf1f5;
+  stroke-width: 1;
+}
+
+.operator-chart-axis-label {
+  fill: #8796a7;
+  font-family: "DM Sans", "Segoe UI", sans-serif;
+  font-size: 10px;
+}
+
+.operator-chart-line {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.operator-chart-line--sales,
+.operator-chart-point--sales {
+  stroke: #0366c7;
+  fill: #0366c7;
+}
+
+.operator-chart-line--returns,
+.operator-chart-point--returns {
+  stroke: #e19a39;
+  fill: #e19a39;
+}
+
+.operator-chart-line--returns {
+  stroke-dasharray: 6 5;
+}
+
+.operator-chart-line--net,
+.operator-chart-point--net {
+  stroke: #36a269;
+  fill: #36a269;
+}
+
+.operator-chart-point {
+  stroke: #fff;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.operator-chart-note {
+  margin: 4px 0 0;
+  color: #8191a3;
+  font-size: 10px;
+}
+
 .operator-panels {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5480,6 +5652,20 @@ a:focus-visible {
   .operator-identity-card {
     flex-wrap: wrap;
     padding: 14px;
+  }
+
+  .operator-sales-chart {
+    padding: 14px 11px;
+  }
+
+  .operator-sales-chart .settings-card__header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .operator-chart-period {
+    width: 100%;
+    margin-left: 0;
   }
 
   .operator-identity-card .product-secondary-action {

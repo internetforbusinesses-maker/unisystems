@@ -27,4 +27,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
 
     boolean existsByTenantIdAndSkuIgnoreCase(UUID tenantId, String sku);
     boolean existsByTenantIdAndBarcode(UUID tenantId, String barcode);
+    boolean existsByTenantIdAndSkuIgnoreCaseAndIdNot(UUID tenantId, String sku, UUID id);
+    boolean existsByTenantIdAndBarcodeAndIdNot(UUID tenantId, String barcode, UUID id);
+    java.util.Optional<ProductEntity> findByIdAndTenantId(UUID id, UUID tenantId);
 }

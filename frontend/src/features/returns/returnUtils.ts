@@ -42,3 +42,17 @@ export function getReturnLineValueCents(
   if (quantity >= balance.remainingQuantity) return balance.remainingValueCents;
   return Math.round(balance.remainingValueCents * quantity / balance.remainingQuantity);
 }
+
+export function getReturnsAttributedToCashier(
+  sales: SaleRecord[],
+  returns: ReturnRecord[],
+  cashierName: string,
+  registerName: string,
+): ReturnRecord[] {
+  const salesById = new Map(sales.map((sale) => [sale.id, sale]));
+  return returns.filter((record) => {
+    const sale = salesById.get(record.originalSaleId);
+    return sale?.merchant.cashierName?.trim() === cashierName &&
+      sale.merchant.registerName === registerName;
+  });
+}

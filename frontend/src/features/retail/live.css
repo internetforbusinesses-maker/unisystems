@@ -1,0 +1,589 @@
+.live-app,
+.live-auth-page {
+  min-height: 100vh;
+  padding: 28px clamp(16px, 4vw, 54px);
+  color: #173653;
+}
+
+.live-app {
+  max-width: 1540px;
+  margin: 0 auto;
+}
+
+.live-auth-page {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 85% 12%, rgba(3, 102, 199, 0.1), transparent 30%),
+    #f5f8fc;
+}
+
+.live-auth-card,
+.live-panel,
+.live-shift-panel {
+  border: 1px solid #e4ebf2;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: var(--shadow-card);
+}
+
+.live-auth-card {
+  width: min(100%, 440px);
+  padding: 32px;
+}
+
+.live-auth-brand {
+  width: 175px;
+  margin-bottom: 30px;
+}
+
+.live-eyebrow {
+  margin: 0 0 7px;
+  color: #0873c6;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.live-auth-card h1,
+.live-header h1 {
+  margin: 0;
+  color: var(--brand-navy);
+  font-family: Manrope, "Segoe UI", sans-serif;
+  font-size: clamp(24px, 3vw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.live-muted {
+  color: #718198;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.live-small-note {
+  margin: 16px 0 0;
+  color: #8191a3;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.live-form,
+.live-panel form {
+  display: grid;
+  gap: 13px;
+}
+
+.live-form label,
+.live-panel label,
+.live-header-controls label {
+  display: grid;
+  gap: 6px;
+  color: #526981;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.live-form input,
+.live-form select,
+.live-panel input,
+.live-panel select,
+.live-header-controls select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #dfe7ef;
+  border-radius: 8px;
+  background: #fff;
+  color: #294561;
+  font: inherit;
+  font-size: 12px;
+}
+
+.live-form input[type="checkbox"] {
+  width: 16px;
+  min-height: 16px;
+  accent-color: var(--brand-blue);
+}
+
+.live-primary-button,
+.live-secondary-button {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.live-primary-button {
+  border: 1px solid var(--brand-blue);
+  background: var(--brand-blue);
+  color: #fff;
+}
+
+.live-primary-button:hover {
+  background: #005bb5;
+}
+
+.live-secondary-button {
+  border: 1px solid #dce5ee;
+  background: #fff;
+  color: #356b9d;
+}
+
+.live-primary-button:disabled,
+.live-secondary-button:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.live-link-button {
+  border: 0;
+  background: transparent;
+  color: #0366c7;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.live-auth-card > .live-link-button {
+  margin-top: 16px;
+}
+
+.live-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.live-header .live-muted {
+  margin: 6px 0 0;
+}
+
+.live-header-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.live-password-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid #e4ebf2;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.live-password-form label {
+  display: grid;
+  gap: 5px;
+  color: #526981;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.live-password-form input {
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid #dfe7ef;
+  border-radius: 7px;
+  font: inherit;
+}
+
+.live-header-controls label {
+  min-width: 150px;
+}
+
+.live-notice,
+.live-warning,
+.live-error,
+.live-success {
+  margin: 12px 0;
+  padding: 11px 13px;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.live-notice,
+.live-warning {
+  border: 1px solid #f0dfb8;
+  background: #fff9eb;
+  color: #7f622b;
+}
+
+.live-error {
+  border: 1px solid #f1d0cd;
+  background: #fff4f3;
+  color: #a63e36;
+}
+
+.live-success {
+  border: 1px solid #d2ead5;
+  background: #f0faf1;
+  color: #337344;
+}
+
+.live-nav {
+  display: flex;
+  gap: 6px;
+  margin: 18px 0 12px;
+  padding: 5px;
+  border-radius: 10px;
+  background: #eaf0f6;
+}
+
+.live-nav button {
+  min-height: 37px;
+  padding: 0 17px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #5f748a;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.live-nav button.is-active {
+  background: #fff;
+  color: var(--brand-blue);
+  box-shadow: 0 1px 5px rgba(27, 55, 85, 0.1);
+}
+
+.live-shift-panel {
+  margin: 14px 0;
+  padding: 13px 16px;
+}
+
+.live-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.live-inline-form p {
+  flex: 1 1 240px;
+  margin: 0;
+  color: #536d87;
+  font-size: 11px;
+}
+
+.live-inline-form label {
+  display: grid;
+  gap: 5px;
+  color: #718198;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.live-inline-form input {
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid #dfe7ef;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 11px;
+}
+
+.live-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.live-panel {
+  min-width: 0;
+  padding: 19px;
+}
+
+.live-panel h2 {
+  margin: 0;
+  color: var(--brand-navy);
+  font-family: Manrope, "Segoe UI", sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.live-panel h3 {
+  margin: 20px 0 8px;
+  color: #334e6b;
+  font-size: 12px;
+}
+
+.live-panel > .live-muted {
+  margin: 7px 0 14px;
+}
+
+.live-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 13px;
+}
+
+.live-panel-heading .live-muted {
+  margin: 5px 0 0;
+}
+
+.live-panel-heading > input {
+  max-width: 240px;
+}
+
+.live-product-list,
+.live-activity-list,
+.live-cart-list {
+  display: grid;
+  gap: 7px;
+}
+
+.live-product-row,
+.live-cart-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid #edf1f5;
+}
+
+.live-product-row > div,
+.live-activity-list article {
+  display: grid;
+  gap: 4px;
+}
+
+.live-product-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.live-product-actions .live-primary-button,
+.live-product-actions .live-secondary-button {
+  min-height: 34px;
+  padding: 0 9px;
+}
+
+.live-product-row strong,
+.live-cart-row strong {
+  color: #294561;
+  font-size: 11px;
+}
+
+.live-product-row span,
+.live-activity-list span,
+.live-activity-list small {
+  color: #8191a3;
+  font-size: 10px;
+}
+
+.live-cart-row {
+  grid-template-columns: minmax(0, 1fr) 92px auto auto;
+}
+
+.live-cart-row input {
+  min-height: 34px;
+}
+
+.live-total-row {
+  display: flex;
+  justify-content: space-between;
+  margin: 12px 0;
+  padding-top: 12px;
+  border-top: 1px solid #e8edf3;
+  color: #344f6d;
+  font-size: 13px;
+}
+
+.live-table-wrap {
+  overflow-x: auto;
+}
+
+.live-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.live-table th,
+.live-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid #edf1f5;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.live-table th {
+  color: #75869b;
+  font-size: 10px;
+}
+
+.live-table td {
+  color: #405c79;
+}
+
+.live-activity-list article {
+  padding: 9px 0;
+  border-top: 1px solid #edf1f5;
+}
+
+.live-activity-list article strong {
+  color: #334e6b;
+  font-size: 11px;
+}
+
+.live-activity-list small {
+  font-size: 9px;
+}
+
+.live-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+  margin: 16px 0;
+}
+
+.live-kpi-grid article {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid #e7edf4;
+  border-radius: 9px;
+  background: #fbfcfe;
+}
+
+.live-kpi-grid span {
+  color: #718198;
+  font-size: 10px;
+}
+
+.live-kpi-grid strong {
+  color: var(--brand-navy);
+  font-size: 17px;
+}
+
+.live-checkbox {
+  display: flex !important;
+  align-items: center;
+  gap: 8px !important;
+}
+
+.live-form fieldset {
+  display: grid;
+  gap: 13px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.live-form fieldset:disabled {
+  opacity: 0.72;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.preview-banner {
+  position: fixed;
+  z-index: 20;
+  inset: 0 0 auto;
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 5px 12px;
+  background: #fff6dc;
+  color: #76591f;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.preview-banner button {
+  padding: 4px 8px;
+  border: 1px solid #e8d39e;
+  border-radius: 5px;
+  background: #fff;
+  color: #76591f;
+  font: inherit;
+  cursor: pointer;
+}
+
+.app-shell--preview {
+  padding-top: 38px;
+}
+
+@media (max-width: 900px) {
+  .live-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .live-header-controls {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .live-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .live-app,
+  .live-auth-page {
+    padding: 16px 12px;
+  }
+
+  .live-auth-card,
+  .live-panel {
+    padding: 15px;
+  }
+
+  .live-header-controls label {
+    min-width: 0;
+    flex: 1 1 120px;
+  }
+
+  .live-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .live-cart-row {
+    grid-template-columns: minmax(0, 1fr) 72px auto;
+  }
+
+  .live-cart-row .live-link-button {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+
+  .preview-banner {
+    justify-content: space-between;
+    font-size: 9px;
+  }
+}

@@ -4,6 +4,7 @@ import com.unisystems.pos.tenant.TenantEntity;
 import com.unisystems.pos.tenant.TenantMembershipEntity;
 import com.unisystems.pos.tenant.TenantMembershipRepository;
 import com.unisystems.pos.tenant.TenantRepository;
+import com.unisystems.pos.shared.RetailRuleException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -62,6 +63,25 @@ public class AuthenticationService {
                 tenant.getSlug(),
                 membership.getRole().name()
         );
+    }
+
+    @Transactional
+    public void changePassword(UUID userId, String currentPassword, String newPassword) {
+        StaffUserEntity user = staffUserRepository.findById(userId)
+                .orElseThrow(AuthenticationService::invalidCredentials);
+        if (!user.isActive() || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+            throw invalidCredentials();
+        }
+        if (newPassword.length() < 12 || newPassword.length() > 200) {
+            throw RetailRuleException.badRequest(
+                    "WEAK_PASSWORD", "New password must contain between 12 and 200 characters."
+            );
+        }
+        if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+            throw RetailRuleException.badRequest("PASSWORD_UNCHANGED", "Choose a password different from the current password.");
+        }
+        user.changePasswordHash(passwordEncoder.encode(newPassword));
+        staffUserRepository.save(user);
     }
 
     private static BadCredentialsException invalidCredentials() {

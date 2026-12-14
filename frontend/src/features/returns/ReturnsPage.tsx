@@ -191,16 +191,19 @@ export function ReturnsPage({ sales, returns, onCreateReturn }: ReturnsPageProps
 
   function exportReturns() {
     downloadCsv("unisystems-returns.csv", [
-      ["Return", "Original receipt", "Date", "Cashier", "Reason", "Item", "SKU", "Quantity", "Condition", "Stock disposition", "Value ZAR", "Settlement"],
+      ["Return", "Original receipt", "Date", "Processed by", "Processor register", "Reason", "Item", "SKU", "Quantity", "Stock quantity", "Stock unit", "Condition", "Stock disposition", "Value ZAR", "Settlement"],
       ...visibleReturns.flatMap((record) => record.lines.map((line) => [
         record.returnNumber,
         record.originalReceiptNumber,
         record.createdAt,
         record.cashierName || "Unassigned cashier",
+        record.processorRegisterName,
         record.reason,
         line.productName,
         line.sku,
         line.quantity,
+        line.stockQuantity,
+        line.stockUnit,
         conditionLabels[line.condition],
         dispositionLabels[line.disposition],
         (line.valueCents / 100).toFixed(2),
@@ -270,7 +273,7 @@ export function ReturnsPage({ sales, returns, onCreateReturn }: ReturnsPageProps
                   <th scope="col">Return</th>
                   <th scope="col">Original receipt</th>
                   <th scope="col">Date</th>
-                    <th scope="col">Processed by</th>
+                  <th scope="col">Processed by / register</th>
                   <th scope="col">Items</th>
                   <th scope="col">Reason</th>
                   <th scope="col">Outcome</th>
@@ -284,7 +287,7 @@ export function ReturnsPage({ sales, returns, onCreateReturn }: ReturnsPageProps
                     <td><div className="product-table-codes"><strong>{record.returnNumber}</strong></div></td>
                     <td><div className="product-table-codes"><strong>{record.originalReceiptNumber}</strong></div></td>
                     <td><span className="sales-date">{formatReturnDate(record.createdAt)}</span></td>
-                    <td>{record.cashierName}</td>
+                    <td>{record.cashierName}<small>{record.processorRegisterName}</small></td>
                     <td>{record.lines.map((line) => `${line.productName} × ${line.quantity}`).join(", ")}</td>
                     <td>{record.reason}</td>
                     <td>{[...new Set(record.lines.map((line) => dispositionLabels[line.disposition]))].join(", ")}</td>

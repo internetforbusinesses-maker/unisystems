@@ -27,7 +27,13 @@ public class ApiExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ApiError> catalogConstraintConflict() {
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(ApiError.of("CATALOG_CONFLICT", "The product conflicts with existing business data."));
+                .body(ApiError.of("BUSINESS_CONFLICT", "The request conflicts with existing business data."));
+    }
+
+    @ExceptionHandler(RetailRuleException.class)
+    ResponseEntity<ApiError> retailRule(RetailRuleException exception) {
+        return ResponseEntity.status(exception.getStatus())
+                .body(ApiError.of(exception.getCode(), exception.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

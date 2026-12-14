@@ -80,10 +80,12 @@ public class BootstrapTenantService {
 
         UUID tenantId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
+        UUID branchId = UUID.randomUUID();
+        UUID registerId = UUID.randomUUID();
         TenantEntity tenant = tenantRepository.save(new TenantEntity(tenantId, tenantName.trim(), normalizedSlug));
         entityManager.flush();
         entityManager.persist(new BranchEntity(
-                UUID.randomUUID(),
+                branchId,
                 tenant.getId(),
                 branchName.trim(),
                 "main",
@@ -102,5 +104,22 @@ public class BootstrapTenantService {
                 userId,
                 TenantRole.ADMIN
         ));
+        entityManager.flush();
+        entityManager.createNativeQuery("""
+                INSERT INTO branch_memberships (tenant_id, branch_id, user_id)
+                VALUES (:tenantId, :branchId, :userId)
+                """)
+                .setParameter("tenantId", tenantId)
+                .setParameter("branchId", branchId)
+                .setParameter("userId", userId)
+                .executeUpdate();
+        entityManager.createNativeQuery("""
+                INSERT INTO registers (id, tenant_id, branch_id, name)
+                VALUES (:registerId, :tenantId, :branchId, 'Main Register')
+                """)
+                .setParameter("registerId", registerId)
+                .setParameter("tenantId", tenantId)
+                .setParameter("branchId", branchId)
+                .executeUpdate();
     }
 }

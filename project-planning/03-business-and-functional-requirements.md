@@ -36,6 +36,7 @@
 - **FR-10:** The system calculates line totals, discounts, tax, and rounding according to approved rules.
 - **FR-11:** The system records supported tenders, completes a sale, and provides a receipt.
 - **FR-12:** Voids, refunds, and discounts are restricted by configured permissions and include an actor and reason where required.
+- **FR-12a:** A return references the original sale and line, prevents returning more than the remaining quantity, records reason and condition, and records the intended refund, store-credit, or exchange outcome separately from each item's stock disposition.
 - **FR-13:** Register shifts record opening amount, expected tender totals, counted close amounts, and variances.
 - **FR-14:** Duplicate submissions or retries must not create duplicate completed sales.
 
@@ -51,6 +52,7 @@
 ### Reporting and SaaS administration
 
 - **FR-21:** Authorised users can view sales, refunds, discounts, stock movements, waste, and stock on hand by agreed filters.
+- **FR-21a:** Sales performance distinguishes sales before returns, return value, and net sales; return value is attributed to the cashier/register on the original sale while the return processor is retained separately for audit.
 - **FR-22:** Product performance reporting distinguishes revenue from cost and estimated gross profit, and discloses the configured costing method.
 - **FR-23:** Reports can be exported in an agreed format.
 - **FR-24:** SaaS administration can manage subscription status and plan limits without changing retail transaction history.
@@ -60,6 +62,8 @@
 - A completed sale updates the correct branch's stock and appears once in sales reporting.
 - If sale persistence fails, the system does not display a success receipt or leave a partial stock change.
 - A cashier without refund permission cannot issue a refund, even by calling the API directly.
+- A return against a sale reduces its remaining returnable quantity and records the computed value; only a sellable-restock disposition increases available stock.
+- A return report records stock disposition and processor; cashier performance reports the return against the original sale cashier/register without losing processor identity.
 - A posted waste event reduces stock and appears as waste—not as a sale—in the movement history and reports.
 - A product configured in kilograms rejects an incompatible unit unless an explicit valid conversion exists.
 - A user from tenant A cannot retrieve tenant B's product, sale, report, or stock data by changing an identifier.

@@ -8,6 +8,8 @@ The platform should make checkout faster and give each business reliable informa
 
 This document describes a recommended product and build plan. It is not a description of a completed application.
 
+**Implementation status:** A browser-based frontend preview and an initial tenant-aware Spring Boot API foundation now exist. The preview includes checkout, catalogue/inventory workflows, sale-linked returns, return-aware overview and reports, and cashier performance screens, but these still use in-memory state. The API does not provide sale/return persistence, payment refunds, or inventory transactions. This is a product preview, not a production release. See the [progress log](progress/README.md) for deployment evidence, what is implemented, and what remains.
+
 ## 2. Business problems and goals
 
 Retailers need to connect checkout, inventory, staff activity, and reporting. Common problems include:
@@ -47,7 +49,11 @@ When a delivery arrives, an authorised user records supplier, product, quantity,
 
 ### Reporting
 
-Owners and managers can review sales, refunds, discounts, estimated gross profit, stock on hand, stock movements, waste, and low-stock alerts by date, product, branch, and user. Reports should show how cost and profit are calculated, since changing purchase costs affect the result.
+Owners and managers can review sales before returns, recorded return value, net sales after returns, discounts, stock on hand, stock movements, waste, and low-stock alerts by date, product, branch, register, and cashier. Return value should be attributed to the cashier/register on the original sale for sales-performance reporting, while the actual return processor remains a separate audit actor. Reports should show how cost and profit are calculated, since changing purchase costs affect the result. A recorded return is not proof that a payment provider transferred a refund.
+
+### Returns and stock disposition
+
+Find the completed sale, select only quantities still eligible for return, record reason/condition, and choose a disposition for each line: return to sellable stock, quarantine, return to supplier, or write off. Calculate the return value from the original sale line and discount allocation; retain a traceable return reference and separate the refund/credit/exchange decision from the stock decision. Only an approved sellable restock increases available stock. The backend must enforce return policy and permissions, persist return and stock ledger changes consistently, and integrate provider refunds explicitly; preview UI entries are not authoritative records.
 
 ## 4. Configurable retail and fresh-produce requirements
 
@@ -79,11 +85,11 @@ Likely core records include:
 
 - Tenant, subscription, user, role, branch, and register
 - Product, barcode, unit, price, tax category, and supplier
-- Sale, sale line, tender, refund, and register shift
+- Sale, sale line, tender, return/refund, return line/disposition, and register shift
 - Stock balance, stock movement, delivery, batch, and waste record
 - Audit event and, if offline sales are supported, synchronisation operation
 
-Keep completed sales and stock movements as durable records. Correct mistakes through refunds, voids, or compensating movements so the audit history remains clear. Update a sale and its stock movements in one database transaction.
+Keep completed sales, returns, and stock movements as durable records. A return must reference the original sale and item lines, retain the original sale cashier/register attribution plus the return processor, and record reason, condition, quantity, disposition, value, and settlement status. Correct mistakes through refunds, voids, or compensating movements so the audit history remains clear. Apply each approved return and its stock-ledger changes atomically; external payment-refund outcomes need explicit pending/succeeded/failed state and reconciliation.
 
 For subscriptions, define plans and limits clearly—for example, branches, registers, or users. Keep subscription billing separate from retail checkout payments. Use a payment provider for card processing and do not store card numbers or security codes in the POS.
 

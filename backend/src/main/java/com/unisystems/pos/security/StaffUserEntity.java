@@ -60,4 +60,8 @@ public class StaffUserEntity {
     public boolean isActive() {
         return active;
     }
+
+    public void changePasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
 }

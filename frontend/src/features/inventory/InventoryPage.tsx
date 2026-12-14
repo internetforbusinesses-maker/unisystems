@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Icon } from "../../components/Icon";
 import type { Product, ProductCategory } from "../pos/products";
 
-export type MovementKind = "receipt" | "return" | "count" | "waste" | "sale";
+export type MovementKind = "receipt" | "return" | "quarantine" | "supplier-return" | "writeoff" | "count" | "waste" | "sale";
 
 export type InventoryMovementInput = {
   kind: MovementKind;
@@ -56,7 +56,16 @@ function getMovementLabel(movement: InventoryMovement) {
     return `Sold −${formatQuantity(movement.quantity)} ${movement.stockUnit}`;
   }
   if (movement.kind === "return") {
-    return `Returned +${formatQuantity(movement.quantity)} ${movement.stockUnit}`;
+    return `Restocked +${formatQuantity(movement.quantity)} ${movement.stockUnit}`;
+  }
+  if (movement.kind === "quarantine") {
+    return `Quarantined ${formatQuantity(movement.quantity)} ${movement.stockUnit}`;
+  }
+  if (movement.kind === "supplier-return") {
+    return `Returned to supplier ${formatQuantity(movement.quantity)} ${movement.stockUnit}`;
+  }
+  if (movement.kind === "writeoff") {
+    return `Written off ${formatQuantity(movement.quantity)} ${movement.stockUnit}`;
   }
   return `Received +${formatQuantity(movement.quantity)} ${movement.stockUnit}`;
 }
@@ -373,23 +382,31 @@ export function InventoryPage({
         </div>
         {movements.length > 0 ? (
           <div className="inventory-activity-list">
-            {movements.slice(0, 6).map((movement) => (
-              <article className="inventory-activity-item" key={movement.id}>
-                <span className={`inventory-activity-icon inventory-activity-icon--${movement.kind}`}>
-                  <Icon name={movement.kind === "receipt" || movement.kind === "return" ? "plus" : movement.kind === "count" ? "inventory" : "minus"} size={17} />
-                </span>
-                <div className="inventory-activity-copy">
-                  <strong>{movement.productName}</strong>
-                  <span>{getMovementLabel(movement)} · {movement.reason}</span>
-                </div>
-                <time dateTime={movement.createdAt}>{new Date(movement.createdAt).toLocaleString("en-ZA", {
-                  day: "2-digit",
-                  month: "short",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}</time>
-              </article>
-            ))}
+            {movements.slice(0, 6).map((movement) => {
+              const product = products.find((item) => item.id === movement.productId);
+              return (
+                <article className="inventory-activity-item" key={movement.id}>
+                  <div className="inventory-activity-image" aria-hidden="true">
+                    {product?.image
+                      ? <img src={product.image} alt="" loading="lazy" decoding="async" />
+                      : <span>{product?.symbol ?? movement.productName.charAt(0)}</span>}
+                  </div>
+                  <span className={`inventory-activity-icon inventory-activity-icon--${movement.kind}`}>
+                    <Icon name={movement.kind === "receipt" || movement.kind === "return" ? "plus" : movement.kind === "count" ? "inventory" : "minus"} size={17} />
+                  </span>
+                  <div className="inventory-activity-copy">
+                    <strong>{movement.productName}</strong>
+                    <span>{getMovementLabel(movement)} · {movement.reason}</span>
+                  </div>
+                  <time dateTime={movement.createdAt}>{new Date(movement.createdAt).toLocaleString("en-ZA", {
+                    day: "2-digit",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}</time>
+                </article>
+              );
+            })}
           </div>
         ) : (
           <div className="inventory-activity-empty">

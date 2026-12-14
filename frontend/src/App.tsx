@@ -30,6 +30,9 @@ import type {
   PurchaseOrderReceipt,
 } from "./features/inventory/purchaseOrderTypes";
 import { formatMoney } from "./utils/money";
+import { LoginPage } from "./features/auth/LoginPage";
+import { LiveRetailWorkspace } from "./features/retail/LiveRetailWorkspace";
+import { clearAccessToken, type LoginResponse } from "./services/retailApi";
 
 const categories = ["All items", "Vegetables", "Fruit", "Pantry"] as const;
 const initialReceiptMerchant: MerchantReceiptProfile = {
@@ -43,6 +46,8 @@ function getStockQuantity(product: Product, sellingQuantity: number) {
 }
 
 export default function App() {
+  const [session, setSession] = useState<LoginResponse | null>(null);
+  const [previewMode, setPreviewMode] = useState(false);
   const [activeWorkspace, setActiveWorkspace] = useState<"overview" | "pos" | "products" | "inventory" | "sales" | "returns" | "reports" | "settings" | "operator">("overview");
   const [receiptMerchant, setReceiptMerchant] = useState<MerchantReceiptProfile>(initialReceiptMerchant);
   const [catalogProducts, setCatalogProducts] = useState<Product[]>(products);
@@ -358,6 +363,8 @@ export default function App() {
         sku: product.sku,
         quantity,
         unit: product.unit,
+        stockQuantity: getStockQuantity(product, quantity),
+        stockUnit: product.stockUnit,
         unitPriceCents: product.priceCents,
         lineTotalCents: Math.round(product.priceCents * quantity),
       })),
@@ -427,23 +434,29 @@ export default function App() {
       }
       seenLines.add(line.saleLineIndex);
       const valueCents = getReturnLineValueCents(balance, line.quantity);
-      const recordLine = {
+      const product = catalogProducts.find((item) => item.id === saleItem.productId);
+      if (!product) return `The product for ${saleItem.name} is no longer in the catalogue.`;
+      if (line.disposition === "restock" && product.stockUnit !== saleItem.stockUnit) {
+        return `Cannot restock ${saleItem.name}: its current stock unit differs from the original sale. Review the product's unit before processing this return.`;
+      }
+      const stockQuantity = saleItem.quantity > 0
+        ? saleItem.stockQuantity * line.quantity / saleItem.quantity
+        : 0;
+      if (!Number.isFinite(stockQuantity) || stockQuantity <= 0) {
+        return `The stock conversion for ${saleItem.name} is invalid.`;
+      }
+      returnLines.push({
         ...line,
         productId: saleItem.productId,
         productName: saleItem.name,
         sku: saleItem.sku,
         unit: saleItem.unit,
+        stockQuantity: Math.round((stockQuantity + Number.EPSILON) * 1000) / 1000,
+        stockUnit: saleItem.stockUnit,
         valueCents,
-      };
-      returnLines.push(recordLine);
+      });
 
       if (line.disposition === "restock") {
-        const product = catalogProducts.find((item) => item.id === saleItem.productId);
-        if (!product) return `The product for ${saleItem.name} is no longer in the catalogue.`;
-        const stockQuantity = line.quantity * (product.conversionFactor ?? 1);
-        if (!Number.isFinite(stockQuantity) || stockQuantity <= 0) {
-          return `The stock conversion for ${saleItem.name} is invalid.`;
-        }
         const current = stockUpdates.get(product.id);
         stockUpdates.set(product.id, {
           product,
@@ -452,18 +465,32 @@ export default function App() {
       }
     }
 
-    const movements: InventoryMovement[] = [...stockUpdates.values()].map(({ product, quantity }) => {
-      const newStock = Math.round((product.stock + quantity + Number.EPSILON) * 1000) / 1000;
+    const movementStockByProduct = new Map<string, number>();
+    const movements: InventoryMovement[] = returnLines.map((line) => {
+      const product = catalogProducts.find((item) => item.id === line.productId);
+      if (!product) throw new Error(`The product for ${line.productName} disappeared while recording the return.`);
+      const previousStock = movementStockByProduct.get(product.id) ?? product.stock;
+      const newStock = line.disposition === "restock"
+        ? Math.round((previousStock + line.stockQuantity + Number.EPSILON) * 1000) / 1000
+        : previousStock;
+      movementStockByProduct.set(product.id, newStock);
+      const movementKind = line.disposition === "restock"
+        ? "return"
+        : line.disposition === "quarantine"
+          ? "quarantine"
+          : line.disposition === "supplier"
+            ? "supplier-return"
+            : "writeoff";
       return {
         id: crypto.randomUUID(),
         productId: product.id,
         productName: product.name,
         sku: product.sku,
-        stockUnit: product.stockUnit,
-        kind: "return",
-        quantity,
+        stockUnit: line.stockUnit,
+        kind: movementKind,
+        quantity: line.stockQuantity,
         reason: `${returnNumber} · ${sale.receiptNumber}`,
-        previousStock: product.stock,
+        previousStock,
         newStock,
         createdAt,
       };
@@ -475,6 +502,7 @@ export default function App() {
       originalReceiptNumber: sale.receiptNumber,
       createdAt,
       cashierName: receiptMerchant.cashierName?.trim() || "Unassigned cashier",
+      processorRegisterName: receiptMerchant.registerName,
       reason: input.reason.trim(),
       notes: input.notes.trim(),
       outcome: input.outcome,
@@ -487,8 +515,8 @@ export default function App() {
         const update = stockUpdates.get(product.id);
         return update ? { ...product, stock: update.product.stock + update.quantity } : product;
       }));
-      setInventoryMovements((current) => [...movements, ...current]);
     }
+    setInventoryMovements((current) => [...movements, ...current]);
     setReturns((current) => [recordedReturn, ...current]);
     return undefined;
   }
@@ -533,8 +561,27 @@ export default function App() {
     );
   }
 
+  if (session) {
+    return <LiveRetailWorkspace
+      session={session}
+      onSignOut={() => {
+        clearAccessToken();
+        setSession(null);
+        setPreviewMode(false);
+      }}
+    />;
+  }
+
+  if (!previewMode) {
+    return <LoginPage onAuthenticated={setSession} onOpenPreview={() => setPreviewMode(true)} />;
+  }
+
   return (
-    <div className="app-shell">
+    <div className="app-shell app-shell--preview">
+      <div className="preview-banner">
+        <span>Demo preview only — records are in-memory and tender is simulated.</span>
+        <button type="button" onClick={() => setPreviewMode(false)}>Return to sign in</button>
+      </div>
       <aside className="sidebar">
         <div className="sidebar-brand">
           <BrandLogo />
@@ -676,6 +723,7 @@ export default function App() {
             <OverviewPage
               products={catalogProducts}
               sales={sales}
+              returns={returns}
               movements={inventoryMovements}
               purchaseOrders={purchaseOrders}
               onNavigate={navigateToWorkspace}
@@ -713,6 +761,7 @@ export default function App() {
             <ReportsPage
               products={catalogProducts}
               sales={sales}
+              returns={returns}
               movements={inventoryMovements}
               purchaseOrders={purchaseOrders}
             />
@@ -726,8 +775,7 @@ export default function App() {
             <OperatorPage
               merchant={receiptMerchant}
               sales={sales}
-              movements={inventoryMovements}
-              purchaseOrders={purchaseOrders}
+              returns={returns}
               onNavigate={navigateToWorkspace}
             />
           ) : (

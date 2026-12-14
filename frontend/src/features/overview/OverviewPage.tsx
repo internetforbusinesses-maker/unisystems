@@ -5,12 +5,14 @@ import { tenderMethodLabels, type SaleRecord, type TenderMethod } from "../sales
 import { formatMoney } from "../../utils/money";
 import { getPurchaseOrderStatus, type PurchaseOrder } from "../inventory/purchaseOrderTypes";
 import { getDiscountAllocations } from "../reports/reportUtils";
+import type { ReturnRecord } from "../returns/types";
 
-type OverviewWorkspace = "pos" | "products" | "inventory" | "sales" | "reports" | "settings";
+type OverviewWorkspace = "pos" | "products" | "inventory" | "sales" | "returns" | "reports" | "settings";
 
 type OverviewPageProps = {
   products: Product[];
   sales: SaleRecord[];
+  returns: ReturnRecord[];
   movements: InventoryMovement[];
   purchaseOrders: PurchaseOrder[];
   onNavigate: (workspace: OverviewWorkspace) => void;
@@ -33,6 +35,7 @@ function formatActivityTime(value: string) {
 export function OverviewPage({
   products,
   sales,
+  returns,
   movements,
   purchaseOrders,
   onNavigate,
@@ -48,24 +51,35 @@ export function OverviewPage({
       const completedAt = new Date(sale.completedAt).getTime();
       return completedAt >= date.getTime() && completedAt < nextDay.getTime();
     });
+    const dayReturnCents = returns
+      .filter((record) => {
+        const returnedAt = new Date(record.createdAt).getTime();
+        return returnedAt >= date.getTime() && returnedAt < nextDay.getTime();
+      })
+      .reduce((sum, record) => sum + record.valueCents, 0);
     return {
       date,
       key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
       count: daySales.length,
       totalCents: daySales.reduce((sum, sale) => sum + sale.totalCents, 0),
+      returnCents: dayReturnCents,
     };
   });
-  const weeklySales = weeklyDays.reduce((sum, day) => sum + day.totalCents, 0);
+  const weeklySales = weeklyDays.reduce((sum, day) => sum + day.totalCents - day.returnCents, 0);
+  const weeklyReturnsCents = weeklyDays.reduce((sum, day) => sum + day.returnCents, 0);
   const weeklyTransactions = weeklyDays.reduce((sum, day) => sum + day.count, 0);
-  const maxDailySalesCents = Math.max(...weeklyDays.map((day) => day.totalCents), 0);
+  const maxDailySalesCents = Math.max(...weeklyDays.map((day) => Math.max(0, day.totalCents - day.returnCents)), 0);
   const todaySales = sales.filter((sale) => {
     const completedAt = new Date(sale.completedAt).getTime();
     return completedAt >= startOfToday && completedAt < startOfTomorrow;
   });
-  const todayTotalCents = todaySales.reduce((sum, sale) => sum + sale.totalCents, 0);
-  const averageSaleCents = todaySales.length > 0
-    ? Math.round(todayTotalCents / todaySales.length)
-    : 0;
+  const todayGrossCents = todaySales.reduce((sum, sale) => sum + sale.totalCents, 0);
+  const todayReturns = returns.filter((record) => {
+    const returnedAt = new Date(record.createdAt).getTime();
+    return returnedAt >= startOfToday && returnedAt < startOfTomorrow;
+  });
+  const todayReturnCents = todayReturns.reduce((sum, record) => sum + record.valueCents, 0);
+  const todayTotalCents = todayGrossCents - todayReturnCents;
   const discountTotalCents = todaySales.reduce((sum, sale) => sum + sale.discountCents, 0);
   const tenderTotals = new Map<TenderMethod, { amountCents: number; count: number }>();
   for (const sale of todaySales) {
@@ -102,6 +116,9 @@ export function OverviewPage({
     ordered: number;
     received: number;
     returned: number;
+    quarantined: number;
+    supplierReturn: number;
+    writeoff: number;
     waste: number;
     adjustment: number;
   }>();
@@ -111,12 +128,18 @@ export function OverviewPage({
       ordered: 0,
       received: 0,
       returned: 0,
+      quarantined: 0,
+      supplierReturn: 0,
+      writeoff: 0,
       waste: 0,
       adjustment: 0,
     };
     if (movement.kind === "sale") totals.sold += movement.quantity;
     if (movement.kind === "receipt") totals.received += movement.quantity;
     if (movement.kind === "return") totals.returned += movement.quantity;
+    if (movement.kind === "quarantine") totals.quarantined += movement.quantity;
+    if (movement.kind === "supplier-return") totals.supplierReturn += movement.quantity;
+    if (movement.kind === "writeoff") totals.writeoff += movement.quantity;
     if (movement.kind === "waste") totals.waste += movement.quantity;
     if (movement.kind === "count") totals.adjustment += movement.newStock - movement.previousStock;
     stockTotalsByUnit.set(movement.stockUnit, totals);
@@ -128,6 +151,9 @@ export function OverviewPage({
         ordered: 0,
         received: 0,
         returned: 0,
+        quarantined: 0,
+        supplierReturn: 0,
+        writeoff: 0,
         waste: 0,
         adjustment: 0,
       };
@@ -172,6 +198,20 @@ export function OverviewPage({
       productSales.set(item.productId, current);
     });
   }
+  for (const record of todayReturns) {
+    for (const line of record.lines) {
+      const current = productSales.get(line.productId) ?? {
+        productId: line.productId,
+        name: line.productName,
+        quantity: 0,
+        unit: line.unit,
+        totalCents: 0,
+      };
+      current.quantity -= line.quantity;
+      current.totalCents -= line.valueCents;
+      productSales.set(line.productId, current);
+    }
+  }
   const topProducts = [...productSales.values()]
     .sort((first, second) => second.totalCents - first.totalCents)
     .slice(0, 5);
@@ -193,6 +233,14 @@ export function OverviewPage({
     .slice(0, 5);
 
   const recentActivity = [
+    ...returns.map((record) => ({
+      id: record.id,
+      occurredAt: record.createdAt,
+      title: "Customer return recorded",
+      description: `${record.returnNumber} · ${record.originalReceiptNumber}`,
+      amountCents: -record.valueCents,
+      kind: "return" as const,
+    })),
     ...sales.map((sale) => ({
       id: sale.id,
       occurredAt: sale.completedAt,
@@ -209,7 +257,13 @@ export function OverviewPage({
         title: movement.kind === "receipt"
           ? "Stock received"
           : movement.kind === "return"
-            ? "Returned stock"
+            ? "Returned stock restocked"
+            : movement.kind === "quarantine"
+              ? "Returned stock quarantined"
+              : movement.kind === "supplier-return"
+                ? "Return sent to supplier"
+                : movement.kind === "writeoff"
+                  ? "Returned stock written off"
             : movement.kind === "count"
             ? "Stock count recorded"
             : "Waste recorded",
@@ -274,24 +328,28 @@ export function OverviewPage({
             <Icon name="reports" size={18} />
             View reports
           </button>
+          <button className="product-secondary-action" type="button" onClick={() => onNavigate("returns")}>
+            <Icon name="returns" size={18} />
+            Record a return
+          </button>
         </div>
       </section>
 
       <section className="product-metrics overview-metrics" aria-label="Today's store summary">
         <article className="product-metric">
+          <span>Sales before returns</span>
+          <strong>{formatMoney(todayGrossCents)}</strong>
+          <small>{todaySales.length} transactions · after discounts</small>
+        </article>
+        <article className="product-metric">
+          <span>Returns recorded</span>
+          <strong>{formatMoney(todayReturnCents)}</strong>
+          <small>{todayReturns.length} returns · not settled in preview</small>
+        </article>
+        <article className="product-metric">
           <span>Net sales today</span>
           <strong>{formatMoney(todayTotalCents)}</strong>
-          <small>After discounts; VAT not configured</small>
-        </article>
-        <article className="product-metric">
-          <span>Sales recorded</span>
-          <strong>{todaySales.length}</strong>
-          <small>Today, in this session</small>
-        </article>
-        <article className="product-metric">
-          <span>Average sale</span>
-          <strong>{formatMoney(averageSaleCents)}</strong>
-          <small>Sales total ÷ transactions</small>
+          <small>Sales less return value · before tax</small>
         </article>
         <article className="product-metric product-metric--attention">
           <span>Stock needs attention</span>
@@ -309,13 +367,14 @@ export function OverviewPage({
             </div>
             <div className="overview-panel__summary">
               <strong>{formatMoney(weeklySales)}</strong>
-              <small>{weeklyTransactions} sales this week</small>
+              <small>{weeklyTransactions} sales · {formatMoney(weeklyReturnsCents)} returned</small>
             </div>
           </div>
           <ol className="overview-weekly-list" aria-label="Sales totals for the last seven days">
             {weeklyDays.map((day) => {
+              const netSalesCents = day.totalCents - day.returnCents;
               const percentage = maxDailySalesCents > 0
-                ? (day.totalCents / maxDailySalesCents) * 100
+                ? (Math.max(0, netSalesCents) / maxDailySalesCents) * 100
                 : 0;
               return (
                 <li key={day.key}>
@@ -324,7 +383,7 @@ export function OverviewPage({
                     <span style={{ width: `${percentage}%` }} />
                   </span>
                   <small>{day.count} {day.count === 1 ? "sale" : "sales"}</small>
-                  <strong>{formatMoney(day.totalCents)}</strong>
+                  <strong>{formatMoney(netSalesCents)}</strong>
                 </li>
               );
             })}
@@ -342,8 +401,8 @@ export function OverviewPage({
             <>
               <ul className="overview-tender-list">
                 {tenderBreakdown.map((tender) => {
-                  const percentage = todayTotalCents > 0
-                    ? Math.round((tender.amountCents / todayTotalCents) * 100)
+                  const percentage = todayGrossCents > 0
+                    ? Math.round((tender.amountCents / todayGrossCents) * 100)
                     : 0;
                   return (
                     <li key={tender.method}>
@@ -356,6 +415,10 @@ export function OverviewPage({
                   );
                 })}
               </ul>
+              <div className="overview-discount-total">
+                <span>Return value recorded</span>
+                <strong>−{formatMoney(todayReturnCents)}</strong>
+              </div>
               <div className="overview-discount-total">
                 <span>Discounts applied</span>
                 <strong>−{formatMoney(discountTotalCents)}</strong>
@@ -374,8 +437,8 @@ export function OverviewPage({
         <section className="overview-panel" aria-labelledby="overview-top-products">
           <div className="overview-panel__heading">
             <div>
-              <h2 id="overview-top-products">Top products today</h2>
-              <p>Ranked by item sales value after discounts, for this session.</p>
+              <h2 id="overview-top-products">Top net products today</h2>
+              <p>Ranked by item sales value after discounts and returns, for this session.</p>
             </div>
             <button type="button" className="overview-text-action" onClick={() => onNavigate("sales")}>
               View sales
@@ -388,7 +451,7 @@ export function OverviewPage({
                   <span className="overview-rank">{String(index + 1).padStart(2, "0")}</span>
                   <span className="overview-top-products__name">
                     <strong>{item.name}</strong>
-                    <small>{formatQuantity(item.quantity)} {item.unit} sold</small>
+                    <small>{formatQuantity(item.quantity)} {item.unit} net quantity</small>
                   </span>
                   <strong className="overview-top-products__total">{formatMoney(item.totalCents)}</strong>
                 </li>
@@ -525,7 +588,9 @@ export function OverviewPage({
                   <strong>{unit}</strong>
                   <span>
                     Sold {formatQuantity(totals.sold)} · Ordered {formatQuantity(totals.ordered)} ·
-                    Received {formatQuantity(totals.received)} · Returned {formatQuantity(totals.returned)} ·
+                    Received {formatQuantity(totals.received)} · Restocked {formatQuantity(totals.returned)} ·
+                    Quarantined {formatQuantity(totals.quarantined)} · Supplier return {formatQuantity(totals.supplierReturn)} ·
+                    Written off {formatQuantity(totals.writeoff)} ·
                     Waste {formatQuantity(totals.waste)} · Count adjustment{" "}
                     {totals.adjustment > 0 ? "+" : ""}{formatQuantity(totals.adjustment)}
                   </span>
@@ -562,7 +627,7 @@ export function OverviewPage({
               {recentActivity.map((activity) => (
                 <li key={`${activity.kind}-${activity.id}`}>
                   <span className={`overview-activity-icon overview-activity-icon--${activity.kind}`}>
-                    <Icon name={activity.kind === "sale" ? "sales" : "inventory"} size={17} />
+                    <Icon name={activity.kind === "sale" ? "sales" : activity.kind === "return" ? "returns" : "inventory"} size={17} />
                   </span>
                   <span className="overview-activity-list__copy">
                     <strong>{activity.title}</strong>

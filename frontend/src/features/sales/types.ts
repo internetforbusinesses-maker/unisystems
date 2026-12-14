@@ -13,6 +13,8 @@ export type SaleItem = {
   sku: string;
   quantity: number;
   unit: string;
+  stockQuantity: number;
+  stockUnit: string;
   unitPriceCents: number;
   lineTotalCents: number;
 };
