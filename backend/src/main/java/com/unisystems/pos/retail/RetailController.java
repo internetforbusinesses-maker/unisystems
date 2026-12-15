@@ -65,6 +65,12 @@ public class RetailController {
         return retailService.currentShift(branchId, registerId);
     }
 
+    @GetMapping("/register-shifts/open")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public List<RetailService.ShiftView> openShifts(@RequestParam UUID branchId) {
+        return retailService.openShifts(branchId);
+    }
+
     @PostMapping("/register-shifts/{shiftId}/close")
     public RetailService.ShiftView closeShift(
             @PathVariable UUID shiftId,
@@ -161,6 +167,46 @@ public class RetailController {
         ));
     }
 
+    @GetMapping("/purchase-orders")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public List<RetailService.PurchaseOrderView> purchaseOrders(@RequestParam UUID branchId) {
+        return retailService.purchaseOrders(branchId);
+    }
+
+    @PostMapping("/purchase-orders")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public RetailService.PurchaseOrderView createPurchaseOrder(
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 120) String idempotencyKey,
+            @Valid @RequestBody CreatePurchaseOrderRequest request
+    ) {
+        return retailService.createPurchaseOrder(idempotencyKey, new RetailService.PurchaseOrderCommand(
+                request.branchId(), request.supplierName(), request.lines().stream()
+                .map(line -> new RetailService.PurchaseOrderLineCommand(
+                        line.productId(), line.quantity(), line.unitCostCents()
+                ))
+                .toList()
+        ));
+    }
+
+    @PostMapping("/purchase-orders/{orderId}/receipts")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public RetailService.PurchaseOrderView receivePurchaseOrder(
+            @PathVariable UUID orderId,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 120) String idempotencyKey,
+            @Valid @RequestBody ReceivePurchaseOrderRequest request
+    ) {
+        return retailService.receivePurchaseOrder(orderId, idempotencyKey,
+                new RetailService.PurchaseOrderReceiptCommand(
+                        request.branchId(), request.supplierReference(), request.lines().stream()
+                        .map(line -> new RetailService.PurchaseOrderReceiptLineCommand(
+                                line.orderLineId(), line.quantity(), line.unitCostCents()
+                        ))
+                        .toList()
+                ));
+    }
+
     @GetMapping("/reports/sales")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public RetailService.SalesReport salesReport(
@@ -236,5 +282,31 @@ public class RetailController {
             @NotBlank @Size(max = 160) String supplierName,
             @NotBlank @Size(max = 120) String reference,
             @NotEmpty @Size(max = 100) List<@Valid DeliveryLineRequest> lines
+    ) {}
+
+    public record PurchaseOrderLineRequest(
+            @NotNull UUID productId,
+            @NotNull @DecimalMin("0.000001") @DecimalMax("1000000") @Digits(integer = 10, fraction = 6)
+            BigDecimal quantity,
+            @PositiveOrZero Long unitCostCents
+    ) {}
+
+    public record CreatePurchaseOrderRequest(
+            @NotNull UUID branchId,
+            @NotBlank @Size(max = 160) String supplierName,
+            @NotEmpty @Size(max = 100) List<@Valid PurchaseOrderLineRequest> lines
+    ) {}
+
+    public record PurchaseOrderReceiptLineRequest(
+            @NotNull UUID orderLineId,
+            @NotNull @DecimalMin("0.000001") @DecimalMax("1000000") @Digits(integer = 10, fraction = 6)
+            BigDecimal quantity,
+            @PositiveOrZero long unitCostCents
+    ) {}
+
+    public record ReceivePurchaseOrderRequest(
+            @NotNull UUID branchId,
+            @NotBlank @Size(max = 120) String supplierReference,
+            @NotEmpty @Size(max = 100) List<@Valid PurchaseOrderReceiptLineRequest> lines
     ) {}
 }

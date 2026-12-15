@@ -12,6 +12,8 @@
 - **Payment provider:** authorises or reports supported electronic payments through an approved integration.
 - **SaaS operator:** manages service health and subscription administration; access to customer data must be limited, authorised, and audited.
 
+The detailed branch-scoped manager information architecture, financial-summary boundary, data needs, and release priorities are in [Store Manager Workspace Design](13-store-manager-workspace-design.md).
+
 ## 2. Use cases
 
 | ID | Use case | Primary actor | Outcome |
@@ -25,6 +27,12 @@
 | UC-07 | Close and reconcile shift | Cashier/manager | Expected and counted tender totals and variance are recorded. |
 | UC-08 | Review reports | Owner/manager | User sees permitted, filtered business and branch metrics. |
 | UC-09 | Manage products and prices | Manager/administrator | Catalogue changes are permissioned and history is preserved. |
+| UC-10 | Monitor active shifts and cash-up | Manager | Manager sees assigned-branch shift status and reviews variances under approved policy. |
+| UC-11 | Create/review supplier orders and receive goods | Manager | Durable branch-scoped order and partial receipt quantities remain traceable; posting a receipt updates stock, delivery, and order state atomically. Supplier transmission/payment are not included. |
+| UC-12 | Review cashier activity and store performance | Manager | Branch-scoped, attributed activity and approved metrics support operations without unnecessary staff surveillance. |
+| UC-13 | Review store financial summary | Manager | Sales, returns, net sales, tenders, cash-up, and approved cost metrics reconcile to source records; this is not full accounting. |
+| UC-14 | Set/review branch goals | Manager/owner | Approved target definitions, ownership, periods, and history are visible; proposed for a later increment. |
+| UC-15 | Review demand forecast | Manager | Forecasts show method, inputs, horizon, and uncertainty; deferred until reliable data and validation exist. |
 
 ## 3. Target workflow: checkout
 

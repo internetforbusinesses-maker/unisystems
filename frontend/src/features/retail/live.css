@@ -537,6 +537,304 @@
   padding-top: 38px;
 }
 
+.manager-workspace {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.manager-welcome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.manager-welcome h2 {
+  margin: 0;
+  color: var(--brand-navy);
+  font-family: Manrope, "Segoe UI", sans-serif;
+  font-size: 21px;
+}
+
+.manager-welcome .live-muted {
+  margin: 6px 0 0;
+}
+
+.manager-quick-actions,
+.manager-receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.manager-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.manager-section {
+  min-width: 0;
+}
+
+.manager-section h2 {
+  margin: 0;
+}
+
+.manager-shift-list,
+.manager-order-list {
+  display: grid;
+  gap: 10px;
+}
+
+.manager-shift-card {
+  padding: 12px;
+  border: 1px solid #e8edf3;
+  border-radius: 9px;
+  background: #fbfcfe;
+}
+
+.manager-shift-card > header,
+.manager-order-card > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.manager-shift-card > header > div,
+.manager-order-card > header > div {
+  display: grid;
+  gap: 4px;
+}
+
+.manager-shift-card > header strong,
+.manager-order-card h3 {
+  color: #334e6b;
+  font-size: 12px;
+}
+
+.manager-shift-card > header span,
+.manager-order-card > header small {
+  color: #8191a3;
+  font-size: 10px;
+}
+
+.manager-status {
+  padding: 4px 8px;
+  border-radius: 20px;
+  background: #e9f6ec;
+  color: #337344 !important;
+  font-size: 9px !important;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.manager-status--partially-received {
+  background: #fff4dc;
+  color: #876621 !important;
+}
+
+.manager-status--received {
+  background: #edf2f7;
+  color: #64778a !important;
+}
+
+.manager-shift-cash {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin: 12px 0;
+}
+
+.manager-shift-cash span,
+.manager-financial-summary > div {
+  display: grid;
+  gap: 4px;
+  color: #8191a3;
+  font-size: 10px;
+}
+
+.manager-shift-cash strong,
+.manager-financial-summary strong {
+  color: #294561;
+  font-size: 12px;
+}
+
+.manager-close-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+.manager-close-form label,
+.manager-period {
+  display: grid;
+  gap: 5px;
+  color: #718198;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.manager-close-form input,
+.manager-period select,
+.manager-receipt-form input {
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid #dfe7ef;
+  border-radius: 7px;
+  background: #fff;
+  color: #294561;
+  font: inherit;
+}
+
+.manager-close-form button {
+  grid-column: 1 / -1;
+}
+
+.manager-financial-summary {
+  display: grid;
+  gap: 14px;
+}
+
+.manager-attention-list {
+  display: grid;
+}
+
+.manager-attention-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid #edf1f5;
+  color: #405c79;
+  font-size: 11px;
+}
+
+.manager-attention-list > div > span {
+  display: grid;
+  gap: 4px;
+}
+
+.manager-attention-list small,
+.manager-draft-lines small,
+.manager-receipt-line small,
+.manager-order-table small {
+  display: block;
+  margin-top: 4px;
+  color: #8191a3;
+  font-size: 9px;
+}
+
+.manager-deferred > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.manager-deferred > div span {
+  padding: 6px 9px;
+  border: 1px solid #e5ebf1;
+  border-radius: 20px;
+  color: #718198;
+  font-size: 9px;
+}
+
+.manager-orders-grid {
+  grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.2fr);
+}
+
+.manager-draft-lines {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+  color: #334e6b;
+  font-size: 11px;
+}
+
+.manager-draft-lines > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  padding-top: 8px;
+  border-top: 1px solid #edf1f5;
+}
+
+.manager-draft-lines small {
+  grid-column: 1;
+}
+
+.manager-draft-lines button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.manager-order-card h3 {
+  margin: 0;
+}
+
+.manager-order-card > .live-table-wrap {
+  margin: 12px 0;
+}
+
+.manager-order-table td {
+  white-space: normal;
+}
+
+.manager-receipt-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e8edf3;
+}
+
+.manager-receipt-form h4 {
+  margin: 0;
+  color: #334e6b;
+  font-size: 12px;
+}
+
+.manager-receipt-form > .live-muted {
+  margin: 0;
+}
+
+.manager-receipt-form fieldset {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.manager-receipt-form label {
+  display: grid;
+  gap: 5px;
+  color: #718198;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.manager-receipt-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(90px, 0.7fr));
+  align-items: end;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 1px solid #edf1f5;
+}
+
+.manager-receipt-line > strong {
+  align-self: center;
+  color: #405c79;
+  font-size: 10px;
+}
+
 @media (max-width: 900px) {
   .live-header {
     align-items: flex-start;
@@ -549,6 +847,11 @@
   }
 
   .live-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .manager-grid,
+  .manager-orders-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -580,6 +883,28 @@
   .live-cart-row .live-link-button {
     grid-column: 1 / -1;
     justify-self: end;
+  }
+
+  .manager-welcome {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .manager-quick-actions {
+    width: 100%;
+  }
+
+  .manager-quick-actions button {
+    flex: 1 1 130px;
+  }
+
+  .manager-close-form,
+  .manager-receipt-line {
+    grid-template-columns: 1fr;
+  }
+
+  .manager-period {
+    min-width: 94px;
   }
 
   .preview-banner {

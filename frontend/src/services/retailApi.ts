@@ -30,6 +30,7 @@ export type Branch = {
   name: string;
   slug: string;
   currency: string;
+  timezone: string;
 };
 
 export type Register = {
@@ -50,6 +51,27 @@ export type Shift = {
   varianceCents: number | null;
   openedAt: string;
   closedAt: string | null;
+};
+
+export type PurchaseOrderLine = {
+  id: string;
+  productId: string;
+  productName: string;
+  sku: string;
+  stockUnit: string;
+  orderedQuantity: number;
+  receivedQuantity: number;
+  unitCostCents: number | null;
+};
+
+export type PurchaseOrder = {
+  id: string;
+  branchId: string;
+  orderNumber: string;
+  supplierName: string;
+  status: "OPEN" | "PARTIALLY_RECEIVED" | "RECEIVED";
+  createdAt: string;
+  lines: PurchaseOrderLine[];
 };
 
 export type Product = {
@@ -306,6 +328,12 @@ export function getCurrentShift(branchId: string, registerId: string) {
   );
 }
 
+export function getOpenShifts(branchId: string) {
+  return request<Shift[]>(
+    `/api/v1/register-shifts/open?branchId=${encodeURIComponent(branchId)}`,
+  );
+}
+
 export function openShift(branchId: string, registerId: string, openingCashCents: number) {
   return request<Shift>("/api/v1/register-shifts", {
     method: "POST",
@@ -407,6 +435,44 @@ export function recordDelivery(command: {
   });
 }
 
-export function getSalesReport(branchId: string) {
-  return request<SalesReport>(`/api/v1/reports/sales?branchId=${encodeURIComponent(branchId)}`);
+export function getPurchaseOrders(branchId: string) {
+  return request<PurchaseOrder[]>(`/api/v1/purchase-orders?branchId=${encodeURIComponent(branchId)}`);
+}
+
+export function createPurchaseOrder(command: {
+  idempotencyKey: string;
+  branchId: string;
+  supplierName: string;
+  lines: Array<{ productId: string; quantity: number; unitCostCents: number | null }>;
+}) {
+  return request<PurchaseOrder>("/api/v1/purchase-orders", {
+    method: "POST",
+    headers: { "Idempotency-Key": command.idempotencyKey },
+    body: JSON.stringify(command),
+  });
+}
+
+export function receivePurchaseOrder(command: {
+  idempotencyKey: string;
+  orderId: string;
+  branchId: string;
+  supplierReference: string;
+  lines: Array<{ orderLineId: string; quantity: number; unitCostCents: number }>;
+}) {
+  return request<PurchaseOrder>(`/api/v1/purchase-orders/${encodeURIComponent(command.orderId)}/receipts`, {
+    method: "POST",
+    headers: { "Idempotency-Key": command.idempotencyKey },
+    body: JSON.stringify({
+      branchId: command.branchId,
+      supplierReference: command.supplierReference,
+      lines: command.lines,
+    }),
+  });
+}
+
+export function getSalesReport(branchId: string, from?: string, to?: string) {
+  const params = new URLSearchParams({ branchId });
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  return request<SalesReport>(`/api/v1/reports/sales?${params.toString()}`);
 }

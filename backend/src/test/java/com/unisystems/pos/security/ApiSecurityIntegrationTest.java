@@ -141,6 +141,7 @@ class ApiSecurityIntegrationTest {
                     id UUID PRIMARY KEY, tenant_id UUID NOT NULL, branch_id UUID NOT NULL,
                     supplier_name VARCHAR(160) NOT NULL, reference VARCHAR(120) NOT NULL,
                     idempotency_key VARCHAR(120) NOT NULL, request_hash CHAR(64) NOT NULL, received_by UUID NOT NULL,
+                    purchase_order_id UUID,
                     received_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
                 )
                 """);
@@ -148,7 +149,26 @@ class ApiSecurityIntegrationTest {
                 CREATE TABLE IF NOT EXISTS delivery_lines (
                     id UUID PRIMARY KEY, tenant_id UUID NOT NULL, delivery_id UUID NOT NULL, product_id UUID NOT NULL,
                     product_name VARCHAR(160) NOT NULL, quantity NUMERIC(18,6) NOT NULL, unit VARCHAR(32) NOT NULL,
-                    unit_cost_cents BIGINT NOT NULL, line_cost_cents BIGINT NOT NULL
+                    unit_cost_cents BIGINT NOT NULL, line_cost_cents BIGINT NOT NULL, purchase_order_line_id UUID
+                )
+                """);
+        jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS purchase_orders (
+                    id UUID PRIMARY KEY, tenant_id UUID NOT NULL, branch_id UUID NOT NULL,
+                    order_number VARCHAR(20) NOT NULL, supplier_name VARCHAR(160) NOT NULL,
+                    status VARCHAR(24) NOT NULL, idempotency_key VARCHAR(120) NOT NULL,
+                    request_hash CHAR(64) NOT NULL, created_by UUID NOT NULL,
+                    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    CONSTRAINT uq_test_purchase_order_idempotency UNIQUE (tenant_id, idempotency_key)
+                )
+                """);
+        jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS purchase_order_lines (
+                    id UUID PRIMARY KEY, tenant_id UUID NOT NULL, order_id UUID NOT NULL, product_id UUID NOT NULL,
+                    product_name VARCHAR(160) NOT NULL, sku VARCHAR(80) NOT NULL, stock_unit VARCHAR(32) NOT NULL,
+                    ordered_quantity NUMERIC(18,6) NOT NULL, received_quantity NUMERIC(18,6) NOT NULL DEFAULT 0,
+                    expected_unit_cost_cents BIGINT
                 )
                 """);
         jdbcTemplate.execute("""
@@ -421,6 +441,16 @@ class ApiSecurityIntegrationTest {
         String managerToken = loginToken(
                 "manager-" + tenantId + "@example.test", "manager-password-123", tenant.getSlug()
         );
+        mockMvc.perform(get("/api/v1/register-shifts/open?branchId=" + branchId)
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].cashierId").value(cashierId.toString()))
+                .andExpect(jsonPath("$[0].expectedCashCents").value(1500));
+        mockMvc.perform(get("/api/v1/register-shifts/open?branchId=" + branchId)
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isForbidden());
+
         String stockKey = "stock-" + UUID.randomUUID();
         String stockRequest = """
                 {
@@ -511,6 +541,188 @@ class ApiSecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.expectedCashCents").value(1000))
                 .andExpect(jsonPath("$.varianceCents").value(0));
+    }
+
+    @Test
+    void purchaseOrderPartialReceiptsAreAtomicIdempotentAndBranchScoped() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID branchId = UUID.randomUUID();
+        UUID unassignedBranchId = UUID.randomUUID();
+        UUID managerId = UUID.randomUUID();
+        UUID cashierId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        TenantEntity tenant = tenantRepository.saveAndFlush(
+                new TenantEntity(tenantId, "Ordering Test", "ordering-test-" + tenantId)
+        );
+        StaffUserEntity manager = staffUserRepository.save(new StaffUserEntity(
+                managerId, "orders-" + tenantId + "@example.test", "Order Manager",
+                passwordEncoder.encode("manager-password-123")
+        ));
+        StaffUserEntity cashier = staffUserRepository.save(new StaffUserEntity(
+                cashierId, "order-cashier-" + tenantId + "@example.test", "Order Cashier",
+                passwordEncoder.encode("cashier-password-123")
+        ));
+        membershipRepository.save(new TenantMembershipEntity(
+                UUID.randomUUID(), tenant.getId(), manager.getId(), TenantRole.MANAGER
+        ));
+        membershipRepository.save(new TenantMembershipEntity(
+                UUID.randomUUID(), tenant.getId(), cashier.getId(), TenantRole.CASHIER
+        ));
+        jdbcTemplate.update("""
+                INSERT INTO branches (id, tenant_id, name, slug, timezone, currency, active, created_at, tax_enabled)
+                VALUES (?, ?, 'Ordering Branch', 'orders', 'Africa/Johannesburg', 'ZAR', TRUE, CURRENT_TIMESTAMP, FALSE),
+                       (?, ?, 'Unassigned Branch', 'unassigned', 'Africa/Johannesburg', 'ZAR', TRUE, CURRENT_TIMESTAMP, FALSE)
+                """, branchId, tenantId, unassignedBranchId, tenantId);
+        jdbcTemplate.update("""
+                INSERT INTO branch_memberships (tenant_id, branch_id, user_id) VALUES (?, ?, ?), (?, ?, ?)
+                """, tenantId, branchId, managerId, tenantId, branchId, cashierId);
+        productRepository.saveAndFlush(new ProductEntity(
+                productId, tenantId, "Order Test Apple", "ORDER-APPLE", null,
+                "Fruit", "each", "each", 500
+        ));
+        jdbcTemplate.update("""
+                INSERT INTO stock_balances (tenant_id, branch_id, product_id, quantity)
+                VALUES (?, ?, ?, 1)
+                """, tenantId, branchId, productId);
+        String managerToken = loginToken(
+                "orders-" + tenantId + "@example.test", "manager-password-123", tenant.getSlug()
+        );
+        String cashierToken = loginToken(
+                "order-cashier-" + tenantId + "@example.test", "cashier-password-123", tenant.getSlug()
+        );
+        String createOrderKey = "order-" + UUID.randomUUID();
+        String createOrderRequest = """
+                {
+                  "branchId": "%s",
+                  "supplierName": "Fresh Foods",
+                  "lines": [{"productId": "%s", "quantity": 3, "unitCostCents": 200}]
+                }
+                """.formatted(branchId, productId);
+        MvcResult created = mockMvc.perform(post("/api/v1/purchase-orders")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .header("Idempotency-Key", createOrderKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createOrderRequest))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andReturn();
+        JsonNode order = objectMapper.readTree(created.getResponse().getContentAsString());
+        String orderId = order.get("id").asText();
+        String orderLineId = order.get("lines").get(0).get("id").asText();
+        mockMvc.perform(post("/api/v1/purchase-orders")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .header("Idempotency-Key", createOrderKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createOrderRequest))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(orderId));
+        org.junit.jupiter.api.Assertions.assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM purchase_orders WHERE tenant_id = ?",
+                Integer.class, tenantId));
+        mockMvc.perform(post("/api/v1/purchase-orders")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .header("Idempotency-Key", createOrderKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createOrderRequest.replace("\"quantity\": 3", "\"quantity\": 4")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
+        mockMvc.perform(post("/api/v1/purchase-orders")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .header("Idempotency-Key", "cashier-order-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createOrderRequest))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/purchase-orders/" + orderId + "/receipts")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .header("Idempotency-Key", "wrong-branch-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "branchId": "%s",
+                                  "supplierReference": "WRONG-BRANCH",
+                                  "lines": [{"orderLineId": "%s", "quantity": 1, "unitCostCents": 250}]
+                                }
+                                """.formatted(unassignedBranchId, orderLineId)))
+                .andExpect(status().isForbidden());
+
+        String receiptKey = "receipt-" + UUID.randomUUID();
+        String receiptRequest = """
+                {
+                  "branchId": "%s",
+                  "supplierReference": "NOTE-001",
+                  "lines": [{"orderLineId": "%s", "quantity": 2, "unitCostCents": 250}]
+                }
+                """.formatted(branchId, orderLineId);
+        MvcResult partialReceipt = mockMvc.perform(post("/api/v1/purchase-orders/" + orderId + "/receipts")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .header("Idempotency-Key", receiptKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(receiptRequest))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PARTIALLY_RECEIVED"))
+                .andExpect(jsonPath("$.lines[0].receivedQuantity").value(2))
+                .andReturn();
+        String partialOrderId = objectMapper.readTree(partialReceipt.getResponse().getContentAsString())
+                .get("id").asText();
+        mockMvc.perform(post("/api/v1/purchase-orders/" + orderId + "/receipts")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .header("Idempotency-Key", receiptKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(receiptRequest))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(partialOrderId))
+                .andExpect(jsonPath("$.lines[0].receivedQuantity").value(2));
+        org.junit.jupiter.api.Assertions.assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM deliveries WHERE tenant_id = ? AND purchase_order_id = ?",
+                Integer.class, tenantId, UUID.fromString(orderId)));
+        org.junit.jupiter.api.Assertions.assertEquals(3, jdbcTemplate.queryForObject(
+                "SELECT quantity FROM stock_balances WHERE tenant_id = ? AND branch_id = ? AND product_id = ?",
+                java.math.BigDecimal.class, tenantId, branchId, productId).intValue());
+
+        mockMvc.perform(post("/api/v1/purchase-orders/" + orderId + "/receipts")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .header("Idempotency-Key", "excess-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "branchId": "%s",
+                                  "supplierReference": "NOTE-002",
+                                  "lines": [{"orderLineId": "%s", "quantity": 2, "unitCostCents": 250}]
+                                }
+                                """.formatted(branchId, orderLineId)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RECEIPT_EXCEEDS_OUTSTANDING"));
+
+        mockMvc.perform(post("/api/v1/purchase-orders/" + orderId + "/receipts")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .header("Idempotency-Key", "final-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "branchId": "%s",
+                                  "supplierReference": "NOTE-003",
+                                  "lines": [{"orderLineId": "%s", "quantity": 1, "unitCostCents": 275}]
+                                }
+                                """.formatted(branchId, orderLineId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("RECEIVED"))
+                .andExpect(jsonPath("$.lines[0].receivedQuantity").value(3));
+        org.junit.jupiter.api.Assertions.assertEquals(4, jdbcTemplate.queryForObject(
+                "SELECT quantity FROM stock_balances WHERE tenant_id = ? AND branch_id = ? AND product_id = ?",
+                java.math.BigDecimal.class, tenantId, branchId, productId).intValue());
+        org.junit.jupiter.api.Assertions.assertEquals(2, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM stock_movements WHERE tenant_id = ? AND source_type = 'DELIVERY'",
+                Integer.class, tenantId));
+
+        mockMvc.perform(get("/api/v1/purchase-orders?branchId=" + branchId)
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].status").value("RECEIVED"));
+        mockMvc.perform(get("/api/v1/purchase-orders?branchId=" + unassignedBranchId)
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isForbidden());
     }
 
     private String loginToken(String email, String password, String tenantSlug) throws Exception {

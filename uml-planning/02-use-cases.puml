@@ -30,6 +30,12 @@ rectangle "UniSystems Retail Platform" {
   usecase "Approve temporary\nsupport access" as UC16
   usecase "Configure business,\nbranch and register" as UC17
   usecase "Validate catalogue and\nreconcile opening stock" as UC18
+  usecase "Monitor active shifts\nand cash-up" as UC19
+  usecase "Create/review supplier\norders and receive goods" as UC20
+  usecase "Review cashier activity\nand store performance" as UC21
+  usecase "Review store financial\nsummary (not full accounting)" as UC22
+  usecase "Manage branch targets\nand goals (later phase)" as UC23
+  usecase "Review demand forecasts\n(deferred)" as UC24
 }
 
 Cashier --> UC1
@@ -60,6 +66,12 @@ Owner --> UC16
 Owner --> UC17
 Owner --> UC18
 Manager --> UC18
+Manager --> UC19
+Manager --> UC20
+Manager --> UC21
+Manager --> UC22
+Manager --> UC23
+Manager --> UC24
 PlatformAdmin --> UC14
 Support --> UC15
 PSP --> UC5
@@ -89,5 +101,14 @@ note right of UC18
 Pre-opening setup is a guided Settings workflow,
 not necessarily a new top-level page. Required
 catalogue and opening-stock checks precede first shift.
+end note
+note bottom of UC22
+Show store financial operations derived from POS records.
+Full accounting, payroll, tax filing, and supplier payment
+are outside this workspace unless separately approved.
+end note
+note bottom of UC24
+Forecasts are estimates only and must not automatically
+change stock, pricing, or purchase orders.
 end note
 @enduml

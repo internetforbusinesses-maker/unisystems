@@ -4,9 +4,12 @@ import {
   changePassword,
   closeShift,
   completeSale,
+  createPurchaseOrder,
   getBranches,
   getCurrentShift,
   getMovements,
+  getOpenShifts,
+  getPurchaseOrders,
   getProducts,
   getReturns,
   getRegisters,
@@ -15,6 +18,7 @@ import {
   getStaff,
   getStock,
   openShift,
+  receivePurchaseOrder,
   recordDelivery,
   recordReturn,
   recordStockMovement,
@@ -25,6 +29,7 @@ import {
   type Branch,
   type LoginResponse,
   type Product,
+  type PurchaseOrder,
   type Register,
   type ReturnRecord,
   type Sale,
@@ -34,6 +39,11 @@ import {
   type StockMovement,
   type StaffMember,
 } from "../../services/retailApi";
+import {
+  LivePurchaseOrdersPage,
+  ManagerOverviewPage,
+  type ReportPeriod,
+} from "./ManagerWorkspacePages";
 import "./live.css";
 
 type Props = {
@@ -41,7 +51,7 @@ type Props = {
   onSignOut: () => void;
 };
 
-type Page = "checkout" | "products" | "inventory" | "returns" | "reports" | "staff";
+type Page = "manager" | "checkout" | "products" | "inventory" | "orders" | "returns" | "reports" | "staff";
 type CartLine = { productId: string; quantity: number };
 type PendingSale = {
   key: string;
@@ -104,6 +114,23 @@ function messageOf(error: unknown) {
   return error instanceof ApiClientError ? error.message : "The request failed. Try again.";
 }
 
+function dateInTimeZone(value: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(value);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function shiftCalendarDate(date: string, days: number) {
+  const [year, month, day] = date.split("-").map(Number);
+  const shifted = new Date(Date.UTC(year, month - 1, day + days));
+  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}-${String(shifted.getUTCDate()).padStart(2, "0")}`;
+}
+
 export function LiveRetailWorkspace({ session, onSignOut }: Props) {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchId, setBranchId] = useState("");
@@ -115,11 +142,16 @@ export function LiveRetailWorkspace({ session, onSignOut }: Props) {
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
   const [returns, setReturns] = useState<ReturnRecord[]>([]);
+  const [activeShifts, setActiveShifts] = useState<Shift[]>([]);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
   const [report, setReport] = useState<SalesReport | null>(null);
-  const [page, setPage] = useState<Page>("checkout");
+  const [reportPeriod, setReportPeriod] = useState<ReportPeriod>("today");
+  const [reportLoading, setReportLoading] = useState(false);
+  const [page, setPage] = useState<Page>(session.role === "CASHIER" ? "checkout" : "manager");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [pendingOrderOperation, setPendingOrderOperation] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
@@ -197,6 +229,8 @@ export function LiveRetailWorkspace({ session, onSignOut }: Props) {
       setStock([]);
       setSales([]);
       setReturns([]);
+      setActiveShifts([]);
+      setPurchaseOrders([]);
       setStaffMembers([]);
       setReport(null);
       return;
@@ -210,11 +244,12 @@ export function LiveRetailWorkspace({ session, onSignOut }: Props) {
       getStock(branchId),
       getMovements(branchId),
       getSales(branchId),
-      isManager ? getSalesReport(branchId) : Promise.resolve(null),
+      isManager ? getOpenShifts(branchId) : Promise.resolve([]),
+      isManager ? getPurchaseOrders(branchId) : Promise.resolve([]),
       isManager ? getReturns(branchId) : Promise.resolve([]),
       isManager ? getStaff(branchId) : Promise.resolve([]),
     ])
-      .then(([nextRegisters, nextProducts, nextStock, nextMovements, nextSales, nextReport, nextReturns, nextStaff]) => {
+      .then(([nextRegisters, nextProducts, nextStock, nextMovements, nextSales, nextActiveShifts, nextOrders, nextReturns, nextStaff]) => {
         if (!active) return;
         setRegisters(nextRegisters);
         setRegisterId((current) => nextRegisters.some((item) => item.id === current)
@@ -224,7 +259,8 @@ export function LiveRetailWorkspace({ session, onSignOut }: Props) {
         setStock(nextStock);
         setMovements(nextMovements);
         setSales(nextSales);
-        setReport(nextReport);
+        setActiveShifts(nextActiveShifts);
+        setPurchaseOrders(nextOrders);
         setReturns(nextReturns);
         setStaffMembers(nextStaff);
       })
@@ -232,6 +268,24 @@ export function LiveRetailWorkspace({ session, onSignOut }: Props) {
       .finally(() => active && setLoading(false));
     return () => { active = false; };
   }, [branchId, isManager, reloadCounter]);
+
+  useEffect(() => {
+    if (!branchId || !branch || !isManager) {
+      setReport(null);
+      setReportLoading(false);
+      return;
+    }
+    let active = true;
+    const to = dateInTimeZone(new Date(), branch.timezone || "UTC");
+    const days = reportPeriod === "today" ? 0 : reportPeriod === "7-days" ? 6 : 29;
+    const from = shiftCalendarDate(to, -days);
+    setReportLoading(true);
+    getSalesReport(branchId, from, to)
+      .then((nextReport) => active && setReport(nextReport))
+      .catch((caught: unknown) => active && setError(messageOf(caught)))
+      .finally(() => active && setReportLoading(false));
+    return () => { active = false; };
+  }, [branchId, branch?.timezone, isManager, reportPeriod, reloadCounter]);
 
   useEffect(() => {
     if (!branchId || !registerId) {
@@ -450,6 +504,51 @@ export function LiveRetailWorkspace({ session, onSignOut }: Props) {
     }
   }
 
+  async function createManagerPurchaseOrder(command: {
+    idempotencyKey: string;
+    branchId: string;
+    supplierName: string;
+    lines: Array<{ productId: string; quantity: number; unitCostCents: number | null }>;
+  }) {
+    setBusy(true);
+    try {
+      const created = await createPurchaseOrder(command);
+      setNotice(`Purchase order ${created.orderNumber} recorded for ${created.supplierName}.`);
+      refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function receiveManagerPurchaseOrder(command: {
+    idempotencyKey: string;
+    orderId: string;
+    branchId: string;
+    supplierReference: string;
+    lines: Array<{ orderLineId: string; quantity: number; unitCostCents: number }>;
+  }) {
+    setBusy(true);
+    try {
+      const updated = await receivePurchaseOrder(command);
+      setNotice(`Receipt posted. ${updated.orderNumber} is ${updated.status === "RECEIVED"
+        ? "fully received" : "partially received"}; stock was updated.`);
+      refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function closeManagerShift(shiftId: string, countedCents: number, note: string) {
+    setBusy(true);
+    try {
+      const closed = await closeShift(shiftId, countedCents, note);
+      setNotice(`Shift closed. Recorded cash variance: ${money(closed.varianceCents ?? 0)}.`);
+      refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function editProduct(product: Product) {
     setEditingProductId(product.id);
     setProductName(product.name);
@@ -650,7 +749,7 @@ export function LiveRetailWorkspace({ session, onSignOut }: Props) {
         <div className="live-header-controls">
           <label>
             Branch
-            <select value={branchId} onChange={(event) => {
+            <select value={branchId} disabled={pendingOrderOperation} onChange={(event) => {
               setBranchId(event.target.value);
               setRegisterId("");
               setShift(null);
@@ -667,7 +766,8 @@ export function LiveRetailWorkspace({ session, onSignOut }: Props) {
           <button type="button" className="live-secondary-button" onClick={() => setShowPasswordForm((value) => !value)}>
             Change password
           </button>
-          <button type="button" className="live-secondary-button" onClick={onSignOut}>Sign out</button>
+          <button type="button" className="live-secondary-button" onClick={onSignOut}
+            disabled={pendingOrderOperation}>Sign out</button>
         </div>
       </header>
 
@@ -684,15 +784,22 @@ export function LiveRetailWorkspace({ session, onSignOut }: Props) {
       </form>}
 
       <nav className="live-nav" aria-label="Retail operations">
-        {(["checkout", "products", "inventory", "returns", "reports", "staff"] as const)
-          .filter((item) => !["products", "returns", "reports", "staff"].includes(item) || isManager)
+        {(isManager
+          ? [
+            { id: "manager" as const, label: "Manager overview" },
+            { id: "checkout" as const, label: "Checkout" },
+            { id: "products" as const, label: "Products" },
+            { id: "inventory" as const, label: "Inventory" },
+            { id: "orders" as const, label: "Supplier orders" },
+            { id: "returns" as const, label: "Returns" },
+            { id: "reports" as const, label: "Reports" },
+            { id: "staff" as const, label: "Staff" },
+          ]
+          : [{ id: "checkout" as const, label: "Checkout" }])
           .map((item) => (
-            <button key={item} type="button" className={page === item ? "is-active" : ""}
-              onClick={() => setPage(item)}>
-              {item === "checkout" ? "Checkout" : item === "products" ? "Products"
-                : item === "inventory" ? "Inventory" : item === "returns" ? "Returns"
-                  : item === "staff" ? "Staff" : "Reports"}
-            </button>
+            <button key={item.id} type="button" className={page === item.id ? "is-active" : ""}
+              disabled={pendingOrderOperation}
+              onClick={() => setPage(item.id)}>{item.label}</button>
           ))}
       </nav>
 
@@ -701,7 +808,7 @@ export function LiveRetailWorkspace({ session, onSignOut }: Props) {
       {loading && <p className="live-muted" role="status">Loading branch records…</p>}
       {!loading && !registers.length && <p className="live-error">No active register is configured for this branch.</p>}
 
-      {!loading && registers.length > 0 && (
+      {!loading && registers.length > 0 && !(isManager && page === "manager") && (
         <section className="live-shift-panel" aria-label="Register shift">
           {shift ? (
             <form className="live-inline-form" onSubmit={closeRegisterShift}>
@@ -721,6 +828,27 @@ export function LiveRetailWorkspace({ session, onSignOut }: Props) {
             </form>
           )}
         </section>
+      )}
+
+      {!loading && page === "manager" && isManager && branch && (
+        <ManagerOverviewPage
+          branch={branch}
+          report={report}
+          reportPeriod={reportPeriod}
+          onReportPeriodChange={setReportPeriod}
+          reportLoading={reportLoading}
+          activeShifts={activeShifts}
+          registers={registers}
+          staff={staffMembers}
+          products={products}
+          stock={stock}
+          orders={purchaseOrders}
+          returns={returns}
+          money={money}
+          busy={busy}
+          onNavigate={setPage}
+          onCloseShift={closeManagerShift}
+        />
       )}
 
       {!loading && page === "checkout" && (
@@ -892,6 +1020,20 @@ export function LiveRetailWorkspace({ session, onSignOut }: Props) {
         </section>
       )}
 
+      {!loading && page === "orders" && isManager && branch && (
+        <LivePurchaseOrdersPage
+          branchId={branch.id}
+          currency={branch.currency}
+          products={products}
+          orders={purchaseOrders}
+          busy={busy}
+          onPendingChange={setPendingOrderOperation}
+          money={money}
+          onCreate={createManagerPurchaseOrder}
+          onReceive={receiveManagerPurchaseOrder}
+        />
+      )}
+
       {!loading && page === "returns" && isManager && (
         <section className="live-columns">
           <div className="live-panel">
@@ -963,8 +1105,17 @@ export function LiveRetailWorkspace({ session, onSignOut }: Props) {
 
       {!loading && page === "reports" && (
         <section className="live-panel">
-          <div className="live-panel-heading"><div><h2>Sales and returns</h2><p className="live-muted">Server-calculated branch totals, attributed to the original sale cashier.</p></div></div>
-          {!report ? <p className="live-muted">No report data is available.</p> : <>
+          <div className="live-panel-heading">
+            <div><h2>Sales and returns</h2><p className="live-muted">Server-calculated branch totals, attributed to the original sale cashier.</p></div>
+            <label className="manager-period">Period
+              <select value={reportPeriod} onChange={(event) => setReportPeriod(event.target.value as ReportPeriod)}>
+                <option value="today">Today</option>
+                <option value="7-days">Last 7 days</option>
+                <option value="30-days">Last 30 days</option>
+              </select>
+            </label>
+          </div>
+          {reportLoading ? <p className="live-muted">Updating report…</p> : !report ? <p className="live-muted">No report data is available.</p> : <>
             <div className="live-kpi-grid">
               <article><span>Sales before returns</span><strong>{money(report.salesBeforeReturnsCents)}</strong></article>
               <article><span>Recorded returns</span><strong>{money(report.returnsCents)}</strong></article>

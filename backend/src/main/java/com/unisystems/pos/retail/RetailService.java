@@ -30,7 +30,8 @@ public class RetailService {
             rs.getObject("id", UUID.class),
             rs.getString("name"),
             rs.getString("slug"),
-            rs.getString("currency")
+            rs.getString("currency"),
+            rs.getString("timezone")
     );
     private static final RowMapper<RegisterView> REGISTER_MAPPER = (rs, row) -> new RegisterView(
             rs.getObject("id", UUID.class),
@@ -86,7 +87,7 @@ public class RetailService {
     @Transactional(readOnly = true)
     public List<BranchView> branches() {
         return jdbc.query("""
-                SELECT b.id, b.name, b.slug, b.currency
+                SELECT b.id, b.name, b.slug, b.currency, b.timezone
                 FROM branches b
                 JOIN branch_memberships bm
                   ON bm.tenant_id = b.tenant_id AND bm.branch_id = b.id
@@ -139,6 +140,33 @@ public class RetailService {
                 .orElseThrow(() -> RetailRuleException.notFound(
                         "OPEN_SHIFT_NOT_FOUND", "No open shift was found for this register and user."
                 ));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ShiftView> openShifts(UUID branchId) {
+        requireManager();
+        requireBranch(branchId);
+        return jdbc.query("""
+                SELECT s.id, s.branch_id, s.register_id, s.cashier_id, s.status, s.opening_cash_cents,
+                       s.opening_cash_cents
+                         + COALESCE((
+                             SELECT SUM(t.received_cents - t.change_cents)
+                             FROM tenders t
+                             JOIN sales sale ON sale.tenant_id = t.tenant_id AND sale.id = t.sale_id
+                             WHERE sale.tenant_id = s.tenant_id AND sale.shift_id = s.id
+                               AND t.status = 'COMPLETED'
+                         ), 0)
+                         - COALESCE((
+                             SELECT SUM(r.refund_cents)
+                             FROM returns r
+                             WHERE r.tenant_id = s.tenant_id AND r.processor_shift_id = s.id
+                               AND r.settlement_method = 'CASH' AND r.settlement_status = 'RECORDED'
+                         ), 0) AS expected_cash_cents,
+                       s.counted_cash_cents, s.variance_cents, s.opened_at, s.closed_at
+                FROM register_shifts s
+                WHERE s.tenant_id = ? AND s.branch_id = ? AND s.status = 'OPEN'
+                ORDER BY s.opened_at, s.id
+                """, SHIFT_MAPPER, tenantId(), branchId);
     }
 
     @Transactional
@@ -648,6 +676,349 @@ public class RetailService {
     }
 
     @Transactional(readOnly = true)
+    public List<PurchaseOrderView> purchaseOrders(UUID branchId) {
+        requireManager();
+        requireBranch(branchId);
+        List<UUID> orderIds = new ArrayList<>(jdbc.query("""
+                SELECT id FROM purchase_orders
+                WHERE tenant_id = ? AND branch_id = ? AND status <> 'RECEIVED'
+                ORDER BY created_at DESC, id DESC
+                """, (rs, row) -> rs.getObject("id", UUID.class), tenantId(), branchId));
+        orderIds.addAll(jdbc.query("""
+                SELECT id FROM purchase_orders
+                WHERE tenant_id = ? AND branch_id = ? AND status = 'RECEIVED'
+                ORDER BY created_at DESC, id DESC
+                LIMIT 100
+                """, (rs, row) -> rs.getObject("id", UUID.class), tenantId(), branchId));
+        return orderIds.stream().map(this::purchaseOrderById).toList();
+    }
+
+    @Transactional
+    public PurchaseOrderView createPurchaseOrder(String idempotencyKey, PurchaseOrderCommand command) {
+        requireManager();
+        requireBranch(command.branchId());
+        requireIdempotencyKey(idempotencyKey);
+        if (command.supplierName() == null || command.supplierName().isBlank()
+                || command.supplierName().length() > 160) {
+            throw RetailRuleException.badRequest("SUPPLIER_NAME_REQUIRED", "A supplier name is required.");
+        }
+        if (command.lines() == null || command.lines().isEmpty() || command.lines().size() > 100) {
+            throw RetailRuleException.badRequest(
+                    "INVALID_PURCHASE_ORDER_LINES", "A purchase order must contain between one and 100 lines."
+            );
+        }
+        Set<UUID> productIds = new HashSet<>();
+        for (PurchaseOrderLineCommand line : command.lines()) {
+            if (line == null || line.productId() == null || line.quantity() == null || line.quantity().signum() <= 0
+                    || (line.unitCostCents() != null && line.unitCostCents() < 0)
+                    || !productIds.add(line.productId())) {
+                throw RetailRuleException.badRequest(
+                        "INVALID_PURCHASE_ORDER_LINE",
+                        "Purchase order lines must be unique and have positive quantities and non-negative costs."
+                );
+            }
+        }
+        String requestHash = hashPurchaseOrder(command);
+        PurchaseOrderIdempotency existing = jdbc.query("""
+                SELECT id, request_hash FROM purchase_orders
+                WHERE tenant_id = ? AND idempotency_key = ?
+                """, (rs, row) -> new PurchaseOrderIdempotency(
+                rs.getObject("id", UUID.class), rs.getString("request_hash")
+        ), tenantId(), idempotencyKey).stream().findFirst().orElse(null);
+        if (existing != null) {
+            requireSameRequest(existing.requestHash(), requestHash, "purchase order");
+            return purchaseOrderById(existing.orderId());
+        }
+
+        Map<UUID, ProductRow> orderProducts = new java.util.HashMap<>();
+        productIds.stream().sorted().forEach(productId -> orderProducts.put(productId, productForSale(productId)));
+        for (PurchaseOrderLineCommand line : command.lines()) {
+            ProductRow product = orderProducts.get(line.productId());
+            if (line.quantity().scale() > product.quantityPrecision()) {
+                throw RetailRuleException.badRequest(
+                        "INVALID_QUANTITY_PRECISION", "Order quantity exceeds the product's configured precision."
+                );
+            }
+        }
+
+        UUID orderId = UUID.randomUUID();
+        String orderNumber = "PO-" + orderId.toString().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
+        jdbc.update("""
+                INSERT INTO purchase_orders (
+                    id, tenant_id, branch_id, order_number, supplier_name, status,
+                    idempotency_key, request_hash, created_by
+                )
+                VALUES (?, ?, ?, ?, ?, 'OPEN', ?, ?, ?)
+                """, orderId, tenantId(), command.branchId(), orderNumber, command.supplierName().trim(),
+                idempotencyKey, requestHash, userId());
+        for (PurchaseOrderLineCommand line : command.lines()) {
+            ProductRow product = orderProducts.get(line.productId());
+            jdbc.update("""
+                    INSERT INTO purchase_order_lines (
+                        id, tenant_id, order_id, product_id, product_name, sku, stock_unit,
+                        ordered_quantity, expected_unit_cost_cents
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, UUID.randomUUID(), tenantId(), orderId, product.id(), product.name(), product.sku(),
+                    product.stockUnit(), line.quantity(), line.unitCostCents());
+        }
+        audit(command.branchId(), "PURCHASE_ORDER_CREATED", "PURCHASE_ORDER", orderId,
+                "supplier=" + command.supplierName().trim() + ";lines=" + command.lines().size());
+        return purchaseOrderById(orderId);
+    }
+
+    @Transactional
+    public PurchaseOrderView receivePurchaseOrder(
+            UUID orderId,
+            String idempotencyKey,
+            PurchaseOrderReceiptCommand command
+    ) {
+        requireManager();
+        if (command.branchId() == null) {
+            throw RetailRuleException.badRequest("BRANCH_REQUIRED", "A branch is required for this receipt.");
+        }
+        requireBranch(command.branchId());
+        requireIdempotencyKey(idempotencyKey);
+        if (command.supplierReference() == null || command.supplierReference().isBlank()
+                || command.supplierReference().length() > 120) {
+            throw RetailRuleException.badRequest(
+                    "DELIVERY_REFERENCE_REQUIRED", "A supplier delivery reference is required."
+            );
+        }
+        if (command.lines() == null || command.lines().isEmpty() || command.lines().size() > 100) {
+            throw RetailRuleException.badRequest(
+                    "INVALID_RECEIPT_LINES", "A receipt must contain between one and 100 lines."
+            );
+        }
+        Set<UUID> lineIds = new HashSet<>();
+        for (PurchaseOrderReceiptLineCommand line : command.lines()) {
+            if (line == null || line.orderLineId() == null || line.quantity() == null
+                    || line.quantity().signum() <= 0 || line.unitCostCents() < 0
+                    || !lineIds.add(line.orderLineId())) {
+                throw RetailRuleException.badRequest(
+                        "INVALID_RECEIPT_LINE",
+                        "Receipt lines must be unique with positive quantities and non-negative unit costs."
+                );
+            }
+        }
+        String requestHash = hashPurchaseOrderReceipt(orderId, command);
+        PurchaseOrderReceiptIdempotency existing = jdbc.query("""
+                SELECT id, purchase_order_id, request_hash FROM deliveries
+                WHERE tenant_id = ? AND idempotency_key = ?
+                """, (rs, row) -> new PurchaseOrderReceiptIdempotency(
+                rs.getObject("id", UUID.class),
+                rs.getObject("purchase_order_id", UUID.class),
+                rs.getString("request_hash")
+        ), tenantId(), idempotencyKey).stream().findFirst().orElse(null);
+        if (existing != null) {
+            requireSameRequest(existing.requestHash(), requestHash, "purchase order receipt");
+            if (!orderId.equals(existing.orderId())) {
+                throw RetailRuleException.conflict(
+                        "IDEMPOTENCY_KEY_REUSED", "This idempotency key belongs to a different purchase order receipt."
+                );
+            }
+            return purchaseOrderById(orderId);
+        }
+
+        PurchaseOrderHeader order = jdbc.query("""
+                SELECT id, branch_id, order_number, supplier_name, status, created_at
+                FROM purchase_orders
+                WHERE tenant_id = ? AND id = ?
+                FOR UPDATE
+                """, this::purchaseOrderHeader, tenantId(), orderId).stream().findFirst()
+                .orElseThrow(() -> RetailRuleException.notFound(
+                        "PURCHASE_ORDER_NOT_FOUND", "The purchase order was not found."
+                ));
+        if (command.branchId() == null || !command.branchId().equals(order.branchId())) {
+            throw RetailRuleException.badRequest(
+                    "PURCHASE_ORDER_BRANCH_MISMATCH", "The receipt branch does not match the purchase order."
+            );
+        }
+        requireBranch(order.branchId());
+        if ("RECEIVED".equals(order.status())) {
+            throw RetailRuleException.conflict("PURCHASE_ORDER_RECEIVED", "This purchase order is already fully received.");
+        }
+        Boolean referenceExists = jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM deliveries
+                    WHERE tenant_id = ? AND branch_id = ? AND reference = ?
+                )
+                """, Boolean.class, tenantId(), order.branchId(), command.supplierReference().trim());
+        if (Boolean.TRUE.equals(referenceExists)) {
+            throw RetailRuleException.conflict(
+                    "DELIVERY_REFERENCE_EXISTS", "This delivery reference has already been recorded for the branch."
+            );
+        }
+
+        Map<UUID, PurchaseOrderLineRow> orderLines = new java.util.HashMap<>();
+        lineIds.stream().sorted().forEach(lineId -> jdbc.query("""
+                SELECT id, product_id, product_name, sku, stock_unit, ordered_quantity,
+                       received_quantity, expected_unit_cost_cents
+                FROM purchase_order_lines
+                WHERE tenant_id = ? AND order_id = ? AND id = ?
+                FOR UPDATE
+                """, (rs, row) -> new PurchaseOrderLineRow(
+                rs.getObject("id", UUID.class),
+                rs.getObject("product_id", UUID.class),
+                rs.getString("product_name"),
+                rs.getString("sku"),
+                rs.getString("stock_unit"),
+                rs.getBigDecimal("ordered_quantity"),
+                rs.getBigDecimal("received_quantity"),
+                rs.getObject("expected_unit_cost_cents") == null ? null : rs.getLong("expected_unit_cost_cents")
+        ), tenantId(), orderId, lineId).stream().findFirst().ifPresent(value -> orderLines.put(lineId, value)));
+        if (orderLines.size() != lineIds.size()) {
+            throw RetailRuleException.notFound(
+                    "PURCHASE_ORDER_LINE_NOT_FOUND", "One or more receipt lines are not on this purchase order."
+            );
+        }
+
+        Map<UUID, ProductRow> receiptProducts = new java.util.HashMap<>();
+        orderLines.values().stream().map(PurchaseOrderLineRow::productId).distinct().sorted()
+                .forEach(productId -> receiptProducts.put(productId, productForPurchaseOrderReceipt(productId)));
+        List<PreparedPurchaseOrderReceiptLine> receiptLines = new ArrayList<>();
+        for (PurchaseOrderReceiptLineCommand line : command.lines()) {
+            PurchaseOrderLineRow orderLine = orderLines.get(line.orderLineId());
+            ProductRow product = receiptProducts.get(orderLine.productId());
+            BigDecimal outstanding = orderLine.orderedQuantity().subtract(orderLine.receivedQuantity());
+            if (line.quantity().compareTo(outstanding) > 0) {
+                throw RetailRuleException.conflict(
+                        "RECEIPT_EXCEEDS_OUTSTANDING",
+                        "Received quantity cannot exceed the outstanding quantity for an order line."
+                );
+            }
+            if (line.quantity().scale() > product.quantityPrecision()) {
+                throw RetailRuleException.badRequest(
+                        "INVALID_QUANTITY_PRECISION", "Receipt quantity exceeds the product's configured precision."
+                );
+            }
+            if (!orderLine.stockUnit().equals(product.stockUnit())) {
+                throw RetailRuleException.conflict(
+                        "STOCK_UNIT_MISMATCH", "The product stock unit changed after the purchase order was created."
+                );
+            }
+            lockedStockBalance(order.branchId(), product.id());
+            long lineCostCents;
+            try {
+                lineCostCents = BigDecimal.valueOf(line.unitCostCents()).multiply(line.quantity())
+                        .setScale(0, RoundingMode.HALF_UP).longValueExact();
+            } catch (ArithmeticException exception) {
+                throw RetailRuleException.badRequest(
+                        "LINE_COST_OUT_OF_RANGE", "The receipt line cost exceeds the supported range."
+                );
+            }
+            receiptLines.add(new PreparedPurchaseOrderReceiptLine(
+                    orderLine, product, line, lineCostCents
+            ));
+        }
+
+        UUID deliveryId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO deliveries (
+                    id, tenant_id, branch_id, supplier_name, reference, idempotency_key, request_hash,
+                    received_by, purchase_order_id
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, deliveryId, tenantId(), order.branchId(), order.supplierName(),
+                command.supplierReference().trim(), idempotencyKey, requestHash, userId(), orderId);
+        for (PreparedPurchaseOrderReceiptLine line : receiptLines) {
+            jdbc.update("""
+                    INSERT INTO delivery_lines (
+                        id, tenant_id, delivery_id, product_id, product_name, quantity, unit,
+                        unit_cost_cents, line_cost_cents, purchase_order_line_id
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, UUID.randomUUID(), tenantId(), deliveryId, line.product().id(), line.product().name(),
+                    line.command().quantity(), line.product().stockUnit(), line.command().unitCostCents(),
+                    line.lineCostCents(), line.orderLine().id());
+            jdbc.update("""
+                    UPDATE stock_balances SET quantity = quantity + ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE tenant_id = ? AND branch_id = ? AND product_id = ?
+                    """, line.command().quantity(), tenantId(), order.branchId(), line.product().id());
+            jdbc.update("""
+                    UPDATE purchase_order_lines
+                    SET received_quantity = received_quantity + ?
+                    WHERE tenant_id = ? AND order_id = ? AND id = ?
+                    """, line.command().quantity(), tenantId(), orderId, line.orderLine().id());
+            addMovement(order.branchId(), line.product().id(), "RECEIPT", line.command().quantity(),
+                    line.command().quantity(), line.product().stockUnit(), "DELIVERY", deliveryId,
+                    command.supplierReference().trim());
+        }
+        Boolean outstandingLines = jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM purchase_order_lines
+                    WHERE tenant_id = ? AND order_id = ? AND received_quantity < ordered_quantity
+                )
+                """, Boolean.class, tenantId(), orderId);
+        String nextStatus = Boolean.TRUE.equals(outstandingLines) ? "PARTIALLY_RECEIVED" : "RECEIVED";
+        jdbc.update("""
+                UPDATE purchase_orders SET status = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE tenant_id = ? AND id = ?
+                """, nextStatus, tenantId(), orderId);
+        audit(order.branchId(), "PURCHASE_ORDER_RECEIVED", "PURCHASE_ORDER", orderId,
+                "delivery=" + deliveryId + ";reference=" + command.supplierReference().trim());
+        audit(order.branchId(), "DELIVERY_RECEIVED", "DELIVERY", deliveryId,
+                "purchaseOrder=" + order.orderNumber() + ";reference=" + command.supplierReference().trim());
+        return purchaseOrderById(orderId);
+    }
+
+    private PurchaseOrderView purchaseOrderById(UUID orderId) {
+        PurchaseOrderHeader header = jdbc.query("""
+                SELECT id, branch_id, order_number, supplier_name, status, created_at
+                FROM purchase_orders WHERE tenant_id = ? AND id = ?
+                """, this::purchaseOrderHeader, tenantId(), orderId).stream().findFirst()
+                .orElseThrow(() -> RetailRuleException.notFound(
+                        "PURCHASE_ORDER_NOT_FOUND", "The purchase order was not found."
+                ));
+        List<PurchaseOrderLineView> lines = jdbc.query("""
+                SELECT id, product_id, product_name, sku, stock_unit, ordered_quantity,
+                       received_quantity, expected_unit_cost_cents
+                FROM purchase_order_lines
+                WHERE tenant_id = ? AND order_id = ?
+                ORDER BY id
+                """, (rs, row) -> new PurchaseOrderLineView(
+                rs.getObject("id", UUID.class),
+                rs.getObject("product_id", UUID.class),
+                rs.getString("product_name"),
+                rs.getString("sku"),
+                rs.getString("stock_unit"),
+                rs.getBigDecimal("ordered_quantity"),
+                rs.getBigDecimal("received_quantity"),
+                rs.getObject("expected_unit_cost_cents") == null ? null : rs.getLong("expected_unit_cost_cents")
+        ), tenantId(), orderId);
+        return new PurchaseOrderView(
+                header.id(), header.branchId(), header.orderNumber(), header.supplierName(),
+                header.status(), header.createdAt(), lines
+        );
+    }
+
+    private PurchaseOrderHeader purchaseOrderHeader(java.sql.ResultSet rs, int row) throws java.sql.SQLException {
+        return new PurchaseOrderHeader(
+                rs.getObject("id", UUID.class),
+                rs.getObject("branch_id", UUID.class),
+                rs.getString("order_number"),
+                rs.getString("supplier_name"),
+                rs.getString("status"),
+                rs.getTimestamp("created_at").toInstant()
+        );
+    }
+
+    private void requireIdempotencyKey(String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 120) {
+            throw RetailRuleException.badRequest("IDEMPOTENCY_KEY_REQUIRED", "A valid idempotency key is required.");
+        }
+    }
+
+    private void requireSameRequest(String previousHash, String requestHash, String operation) {
+        if (!MessageDigest.isEqual(previousHash.getBytes(StandardCharsets.US_ASCII),
+                requestHash.getBytes(StandardCharsets.US_ASCII))) {
+            throw RetailRuleException.conflict(
+                    "IDEMPOTENCY_KEY_REUSED", "This idempotency key was already used for a different " + operation + "."
+            );
+        }
+    }
+
+    @Transactional(readOnly = true)
     public List<StockView> stock(UUID branchId) {
         requireBranch(branchId);
         return jdbc.query("""
@@ -715,18 +1086,33 @@ public class RetailService {
             throw RetailRuleException.badRequest("INVALID_DATE_RANGE", "Report end date must not precede the start date.");
         }
         List<CashierSales> cashiers = jdbc.query("""
-                SELECT s.cashier_id, u.display_name,
-                       COALESCE(SUM(s.total_cents), 0) AS sales_cents,
-                       COALESCE(SUM(r.refund_cents), 0) AS returns_cents,
-                       COUNT(*) AS sale_count
-                FROM sales s
-                JOIN staff_users u ON u.id = s.cashier_id
-                LEFT JOIN (
-                    SELECT tenant_id, sale_id, SUM(refund_cents) AS refund_cents
-                    FROM returns GROUP BY tenant_id, sale_id
-                ) r ON r.tenant_id = s.tenant_id AND r.sale_id = s.id
-                WHERE s.tenant_id = ? AND s.branch_id = ? AND s.created_at >= ? AND s.created_at < ?
-                GROUP BY s.cashier_id, u.display_name
+                WITH sales_by_cashier AS (
+                    SELECT cashier_id, SUM(total_cents) AS sales_cents, COUNT(*) AS sale_count
+                    FROM sales
+                    WHERE tenant_id = ? AND branch_id = ? AND created_at >= ? AND created_at < ?
+                    GROUP BY cashier_id
+                ),
+                returns_by_cashier AS (
+                    SELECT sale.cashier_id, SUM(r.refund_cents) AS returns_cents
+                    FROM returns r
+                    JOIN sales sale ON sale.tenant_id = r.tenant_id AND sale.id = r.sale_id
+                    WHERE r.tenant_id = ? AND r.branch_id = ? AND r.created_at >= ? AND r.created_at < ?
+                      AND r.settlement_status = 'RECORDED'
+                    GROUP BY sale.cashier_id
+                ),
+                cashier_ids AS (
+                    SELECT cashier_id FROM sales_by_cashier
+                    UNION
+                    SELECT cashier_id FROM returns_by_cashier
+                )
+                SELECT cashier.cashier_id, u.display_name,
+                       COALESCE(s.sales_cents, 0) AS sales_cents,
+                       COALESCE(r.returns_cents, 0) AS returns_cents,
+                       COALESCE(s.sale_count, 0) AS sale_count
+                FROM cashier_ids cashier
+                JOIN staff_users u ON u.id = cashier.cashier_id
+                LEFT JOIN sales_by_cashier s ON s.cashier_id = cashier.cashier_id
+                LEFT JOIN returns_by_cashier r ON r.cashier_id = cashier.cashier_id
                 ORDER BY u.display_name
                 """, (rs, row) -> new CashierSales(
                 rs.getObject("cashier_id", UUID.class),
@@ -734,7 +1120,8 @@ public class RetailService {
                 rs.getLong("sales_cents"),
                 rs.getLong("returns_cents"),
                 rs.getLong("sale_count")
-        ), tenantId(), branchId, Timestamp.from(start), Timestamp.from(end));
+        ), tenantId(), branchId, Timestamp.from(start), Timestamp.from(end),
+                tenantId(), branchId, Timestamp.from(start), Timestamp.from(end));
         long beforeReturns = cashiers.stream().mapToLong(CashierSales::salesBeforeReturnsCents).sum();
         long returnValue = cashiers.stream().mapToLong(CashierSales::returnsCents).sum();
         return new SalesReport(branch.currency(), beforeReturns, returnValue, beforeReturns - returnValue,
@@ -789,6 +1176,26 @@ public class RetailService {
                 rs.getInt("quantity_precision")
         ), tenantId(), productId).stream().findFirst()
                 .orElseThrow(() -> RetailRuleException.notFound("PRODUCT_NOT_FOUND", "An active product was not found."));
+    }
+
+    private ProductRow productForPurchaseOrderReceipt(UUID productId) {
+        return jdbc.query("""
+                SELECT id, name, sku, selling_unit, stock_unit, price_cents, selling_to_stock_factor,
+                       quantity_precision
+                FROM products
+                WHERE tenant_id = ? AND id = ?
+                FOR UPDATE
+                """, (rs, row) -> new ProductRow(
+                rs.getObject("id", UUID.class),
+                rs.getString("name"),
+                rs.getString("sku"),
+                rs.getString("selling_unit"),
+                rs.getString("stock_unit"),
+                rs.getLong("price_cents"),
+                rs.getBigDecimal("selling_to_stock_factor"),
+                rs.getInt("quantity_precision")
+        ), tenantId(), productId).stream().findFirst()
+                .orElseThrow(() -> RetailRuleException.notFound("PRODUCT_NOT_FOUND", "The product was not found."));
     }
 
     private BigDecimal lockedStockBalance(UUID branchId, UUID productId) {
@@ -1054,6 +1461,29 @@ public class RetailService {
         return sha256(canonical.toString());
     }
 
+    private String hashPurchaseOrder(PurchaseOrderCommand command) {
+        StringBuilder canonical = new StringBuilder()
+                .append(command.branchId()).append('|').append(command.supplierName().trim());
+        command.lines().stream()
+                .sorted(java.util.Comparator.comparing(line -> line.productId().toString()))
+                .forEach(line -> canonical.append('|').append(line.productId())
+                        .append(':').append(line.quantity().stripTrailingZeros().toPlainString())
+                        .append(':').append(line.unitCostCents() == null ? "" : line.unitCostCents()));
+        return sha256(canonical.toString());
+    }
+
+    private String hashPurchaseOrderReceipt(UUID orderId, PurchaseOrderReceiptCommand command) {
+        StringBuilder canonical = new StringBuilder()
+                .append(orderId).append('|').append(command.branchId()).append('|')
+                .append(command.supplierReference().trim());
+        command.lines().stream()
+                .sorted(java.util.Comparator.comparing(line -> line.orderLineId().toString()))
+                .forEach(line -> canonical.append('|').append(line.orderLineId())
+                        .append(':').append(line.quantity().stripTrailingZeros().toPlainString())
+                        .append(':').append(line.unitCostCents()));
+        return sha256(canonical.toString());
+    }
+
     private String hashStock(StockCommand command) {
         return sha256(command.branchId() + "|" + command.productId() + "|" + command.movementType() + "|"
                 + command.quantity().stripTrailingZeros().toPlainString() + "|" + command.unit() + "|"
@@ -1092,7 +1522,7 @@ public class RetailService {
         return tenantContext.currentUserId();
     }
 
-    public record BranchView(UUID id, String name, String slug, String currency) {}
+    public record BranchView(UUID id, String name, String slug, String currency, String timezone) {}
     public record RegisterView(UUID id, UUID branchId, String name) {}
     public record ShiftView(
             UUID id, UUID branchId, UUID registerId, UUID cashierId, String status,
@@ -1143,6 +1573,22 @@ public class RetailService {
             UUID id, String supplierName, String reference, Instant receivedAt, long totalCostCents,
             List<DeliveryLineView> lines
     ) {}
+    public record PurchaseOrderLineCommand(UUID productId, BigDecimal quantity, Long unitCostCents) {}
+    public record PurchaseOrderCommand(
+            UUID branchId, String supplierName, List<PurchaseOrderLineCommand> lines
+    ) {}
+    public record PurchaseOrderReceiptLineCommand(UUID orderLineId, BigDecimal quantity, long unitCostCents) {}
+    public record PurchaseOrderReceiptCommand(
+            UUID branchId, String supplierReference, List<PurchaseOrderReceiptLineCommand> lines
+    ) {}
+    public record PurchaseOrderLineView(
+            UUID id, UUID productId, String productName, String sku, String stockUnit,
+            BigDecimal orderedQuantity, BigDecimal receivedQuantity, Long unitCostCents
+    ) {}
+    public record PurchaseOrderView(
+            UUID id, UUID branchId, String orderNumber, String supplierName, String status,
+            Instant createdAt, List<PurchaseOrderLineView> lines
+    ) {}
     public record StockView(UUID productId, String productName, BigDecimal quantity, String unit) {}
     public record MovementView(
             UUID id, UUID productId, String productName, UUID actorId, String actorName, String movementType,
@@ -1176,6 +1622,19 @@ public class RetailService {
     private record PreparedReturnLine(SaleLineRow original, ReturnLineCommand command, long refundCents) {}
     private record PreparedDeliveryLine(
             ProductRow product, DeliveryLineCommand command, BigDecimal currentBalance, long lineCostCents
+    ) {}
+    private record PurchaseOrderIdempotency(UUID orderId, String requestHash) {}
+    private record PurchaseOrderReceiptIdempotency(UUID deliveryId, UUID orderId, String requestHash) {}
+    private record PurchaseOrderHeader(
+            UUID id, UUID branchId, String orderNumber, String supplierName, String status, Instant createdAt
+    ) {}
+    private record PurchaseOrderLineRow(
+            UUID id, UUID productId, String productName, String sku, String stockUnit,
+            BigDecimal orderedQuantity, BigDecimal receivedQuantity, Long expectedUnitCostCents
+    ) {}
+    private record PreparedPurchaseOrderReceiptLine(
+            PurchaseOrderLineRow orderLine, ProductRow product, PurchaseOrderReceiptLineCommand command,
+            long lineCostCents
     ) {}
     private record DeliveryHeader(UUID id, String supplierName, String reference, Instant receivedAt) {}
     private record SaleHeader(
