@@ -1,0 +1,10 @@
+{
+  "description": "Create polished promotional graphics for SaaS products to help teams showcase features, attract customers, and strengthen marketing campaigns.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
